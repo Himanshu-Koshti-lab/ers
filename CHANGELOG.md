@@ -1,6 +1,9 @@
 # Changelog
 
-## [Unreleased]
+## [1.0.0] - 2026-12-13
+
+First major release (0.1.0 was never tagged, so this also covers it): ERS with live consumers, its Kafka in kind and
+the PGaas agent as a sidecar.
 
 ### Changed
 - **pgaas-agent is a sidecar in ERS's pod** instead of a Deployment of its own, as in Falcon. Only the agent container
