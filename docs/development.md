@@ -41,8 +41,8 @@ ERS runs next to EDS in `product-dev` and gets its database from PGaas (`infra-d
    `{"app": "ers", "env": "dev", "url": "http://ers-pgaas-agent.product-dev.svc.cluster.local:8080"}`
    (merged on PGaas main).
 2. **App token:** a PGaas admin issues one for `ers/dev` (PGaas → Registry). Store it with `make pgaas-token`.
-3. **Deploy:** `make deploy` attaches the Kafka containers to the kind network, builds and loads the image,
-   applies `deploy/overlays/dev` and waits for the database.
+3. **Deploy:** `make deploy` checks that the dev Kafka (Strimzi, in `infra-dev`, from the Hawkeye repo) is
+   ready, builds and loads the image, applies `deploy/overlays/dev` and waits for the database.
 4. **Open it:** `make port-forward`, then http://localhost:8198.
 
 `make status` and `make undeploy` work as in EDS. The namespace and the database in PGaas stay.

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+- **Kafka in kind:** the dev overlay uses the Strimzi Kafka in `infra-dev` (`kafka-kafka-bootstrap.infra-dev.svc:9092`,
+  deployed from the Hawkeye repo) instead of the Docker brokers attached to the kind network. `make kafka-kind` is
+  replaced by `make kafka-ready`, which `make deploy` runs first. Local runs keep the Docker brokers.
+
 ### Added
 - **Live consumers:** every approved consumer registration has a consumer that stays in its group. Kafka tools such
   as Hawkeye now show the group with its member (`ers-<app>-<id>`), partitions and lag. It starts on approval and
