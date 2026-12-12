@@ -1,0 +1,29 @@
+# ERS in Docker, built from the Dockerfile, with the shared local Kafka (`make kafka`) and ERS's PGaas database:
+#   make up      → http://localhost:8098 (gets the database settings from PGaas, then starts)
+#   make down    stop, and stop the port-forward to PGaas
+#
+# The database settings come from the shell (scripts/pgaas-db.sh exports them); they are not stored in a file.
+# The host network lets the container reach PGaas's PostgreSQL at localhost:15432 (a kubectl port-forward) and
+# Kafka at localhost:19092, :29092, :39092.
+services:
+  ers:
+    build: .
+    image: ers:local
+    network_mode: host        # serves on localhost:8098
+    environment:
+      - SPRING_DATASOURCE_URL
+      - SPRING_DATASOURCE_USERNAME
+      - SPRING_DATASOURCE_PASSWORD
+      # Local development stack: one-click dev logins are on.
+      - ERS_DEV_LOGIN=true
+      - ERS_ADMIN_PASSWORD=admin-dev-password
+      - ERS_USER_PASSWORD=user-dev-password
+    # The image sizes the heap from this limit (MaxRAMPercentage=60 → ~300 MiB).
+    mem_limit: 512m
+    healthcheck:
+      # bash for /dev/tcp: the JRE image has no curl or wget.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8098 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s

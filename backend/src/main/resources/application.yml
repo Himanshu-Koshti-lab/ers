@@ -1,0 +1,74 @@
+server:
+  port: ${PORT:8098}
+  shutdown: graceful
+
+spring:
+  application:
+    name: ers
+  # PostgreSQL from PGaas. The connection comes from SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD: in kind from the
+  # Secret ers-db (written by pgaas-agent), locally from scripts/pgaas-db.sh (`make backend` sources it) or from
+  # a local Docker PostgreSQL (`make backend DB=local`).
+  datasource:
+    hikari:
+      maximum-pool-size: ${ERS_DB_POOL_MAX:10}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # The schema is Flyway's (src/main/resources/db/migration); Hibernate only checks the entities match it.
+      ddl-auto: validate
+  flyway:
+    table: ers_schema_history
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:19092,localhost:29092,localhost:39092}
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # Raw strings: ERS parses the JSON itself, so a record that is not JSON is handed out as malformed.
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+ers:
+  # Topics ERS creates for new events (replication is capped at the number of brokers). Existing topics are used as
+  # they are, e.g. EDS's card-swipes.
+  topics:
+    partitions: ${ERS_TOPIC_PARTITIONS:3}
+    replication-factor: ${ERS_TOPIC_REPLICATION:3}
+  consume:
+    # Where a consumer registration's first read starts: earliest (everything on the topic) or latest (only events
+    # written after that first read).
+    start: ${ERS_CONSUME_START:earliest}
+    max-records: ${ERS_CONSUME_MAX:500}
+    max-wait-ms: ${ERS_CONSUME_MAX_WAIT_MS:10000}
+  # An empty catalogue gets the example events card-swipe (v1, v2) and account-opened.
+  seed-catalog: ${ERS_SEED_CATALOG:true}
+  auth:
+    # Logins created at start-up when that username does not exist yet: the admin and, optionally, a user.
+    # With no logins at all and no ERS_ADMIN_PASSWORD, ERS refuses to start.
+    admin-username: ${ERS_ADMIN_USERNAME:admin}
+    admin-password: ${ERS_ADMIN_PASSWORD:}
+    user-username: ${ERS_USER_USERNAME:user}
+    user-password: ${ERS_USER_PASSWORD:}
+    # A session ends after this long without requests, or this long after sign-in, whichever comes first.
+    session-idle-minutes: ${ERS_SESSION_IDLE_MINUTES:60}
+    session-max-hours: ${ERS_SESSION_MAX_HOURS:12}
+    # Mark the session cookie Secure. Turn on when ERS is served over HTTPS behind a proxy.
+    secure-cookie: ${ERS_SECURE_COOKIE:false}
+    # DEVELOPMENT ONLY: the login page lists the seeded admin and user with their passwords (while those still
+    # match) for one-click sign-in. `make backend`, docker compose and the dev overlay turn it on.
+    dev-login: ${ERS_DEV_LOGIN:false}
+
+logging:
+  level:
+    org.apache.kafka: WARN

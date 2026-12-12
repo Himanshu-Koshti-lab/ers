@@ -1,0 +1,47 @@
+# ERS in the dev environment: namespace product-dev. Only what differs from deploy/base/ is here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: product-dev
+resources:
+  - namespace.yaml
+  - ../../base
+# The first logins, created on ERS's first start when the database has none. These are the same dev-only
+# passwords as `make backend` and docker compose; dev login (below) shows them on the sign-in page.
+# A real environment would create this Secret by hand instead of keeping passwords in git.
+secretGenerator:
+  - name: ers-logins
+    literals:
+      - ERS_ADMIN_PASSWORD=admin-dev-password
+      - ERS_USER_PASSWORD=user-dev-password
+    options:
+      labels: {app.kubernetes.io/part-of: ers}
+patches:
+  # pgaas-agent asks the PGaas of the same environment (in infra-dev) for the registry entry ers/dev.
+  - target: {kind: Deployment, name: ers-pgaas-agent}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: ers-pgaas-agent}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: agent
+                env:
+                  - {name: PGAAS_ENV, value: dev}
+                  - {name: PGAAS_URL, value: "http://pgaas.infra-dev.svc.cluster.local:8090"}
+  # Hawkeye's local Kafka (Docker), attached to the kind network by `make deploy` (make kafka-kind), so pods reach
+  # the brokers by their internal names. Dev also gets one-click dev login.
+  - target: {kind: Deployment, name: ers}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: ers}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: ers
+                env:
+                  - {name: KAFKA_BOOTSTRAP_SERVERS, value: "kafka-1:9092,kafka-2:9092,kafka-3:9092"}
+                  - {name: ERS_DEV_LOGIN, value: "true"}
