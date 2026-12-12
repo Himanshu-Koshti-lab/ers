@@ -1,6 +1,9 @@
 # pgaas-agent: gets ERS's database from PGaas (https://github.com/Himanshu-Koshti-lab/PGaas/tree/main/agent)
 # and writes its connection details to the Secret "ers-db".
 #
+# It runs as a sidecar in ERS's own pod (ers.yaml), not as a Deployment of its own. This file holds what it
+# needs besides the container: its identity, what it may do, and the address PGaas delivers to.
+#
 # 1. PGaas lets it in because registry/databases.json in the PGaas repo lists
 #      {"app": "ers", "env": "dev", "url": "http://ers-pgaas-agent.product-dev.svc.cluster.local:8080"}
 # 2. It proves who it is with the app token a PGaas admin issued (Registry screen), kept in the Secret
@@ -11,6 +14,8 @@ kind: ServiceAccount
 metadata:
   name: ers-pgaas-agent
   labels: {app.kubernetes.io/name: ers-pgaas-agent, app.kubernetes.io/part-of: ers}
+# No token mounted by default: ers.yaml mounts one into the agent container only, so the app has none.
+automountServiceAccountToken: false
 ---
 # It may write only the one Secret. "create" cannot be limited to a name in Kubernetes RBAC, so it can create
 # Secrets in this namespace, but only read and change ers-db.
@@ -35,62 +40,19 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: ers-pgaas-agent
 subjects:
   - {kind: ServiceAccount, name: ers-pgaas-agent}
 ---
+# The address in the PGaas registry. It keeps its name, so the registry entry did not change when the agent moved
+# into ERS's pod: it now selects the ERS pods and reaches the sidecar's port.
 apiVersion: v1
 kind: Service
 metadata:
   name: ers-pgaas-agent
   labels: {app.kubernetes.io/name: ers-pgaas-agent, app.kubernetes.io/part-of: ers}
 spec:
-  selector: {app.kubernetes.io/name: ers-pgaas-agent}
+  selector: {app.kubernetes.io/name: ers}
+  # Route to the agent even while the pod is not Ready: the app only becomes Ready after the agent has written the
+  # Secret it needs, so on a first install a Service of ready pods only would never let PGaas deliver.
+  publishNotReadyAddresses: true
   ports:
     - name: http
       port: 8080
-      targetPort: http
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: ers-pgaas-agent
-  labels: {app.kubernetes.io/name: ers-pgaas-agent, app.kubernetes.io/part-of: ers}
-spec:
-  replicas: 1
-  selector:
-    matchLabels: {app.kubernetes.io/name: ers-pgaas-agent}
-  template:
-    metadata:
-      labels: {app.kubernetes.io/name: ers-pgaas-agent, app.kubernetes.io/part-of: ers}
-    spec:
-      serviceAccountName: ers-pgaas-agent
-      enableServiceLinks: false
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 10001
-        runAsGroup: 10001
-        seccompProfile: {type: RuntimeDefault}
-      containers:
-        - name: agent
-          image: pgaas-agent:0.11.0
-          imagePullPolicy: IfNotPresent   # PGaas v0.11.0: built and loaded into kind by `make agent-image` in the PGaas repo
-          ports:
-            - name: http
-              containerPort: 8080
-          env:
-            - {name: PGAAS_APP, value: ers}
-            - {name: PGAAS_ENV, value: ENV}                                      # set by the overlay
-            - {name: PGAAS_URL, value: "http://pgaas.NAMESPACE.svc.cluster.local:8090"}   # set by the overlay
-            - {name: SECRET_NAME, value: ers-db}
-            - name: PGAAS_TOKEN
-              valueFrom: {secretKeyRef: {name: ers-pgaas-token, key: PGAAS_TOKEN}}
-          readinessProbe:
-            httpGet: {path: /healthz, port: http}
-            periodSeconds: 10
-          livenessProbe:
-            httpGet: {path: /healthz, port: http}
-            periodSeconds: 30
-          resources:
-            requests: {cpu: 10m, memory: 32Mi}
-            limits: {memory: 64Mi}
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities: {drop: [ALL]}
+      targetPort: agent

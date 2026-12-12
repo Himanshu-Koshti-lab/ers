@@ -16,17 +16,17 @@ secretGenerator:
     options:
       labels: {app.kubernetes.io/part-of: ers}
 patches:
-  # pgaas-agent asks the PGaas of the same environment (in infra-dev) for the registry entry ers/dev.
-  - target: {kind: Deployment, name: ers-pgaas-agent}
+  # The pgaas-agent sidecar asks the PGaas of the same environment (in infra-dev) for the registry entry ers/dev.
+  - target: {kind: Deployment, name: ers}
     patch: |-
       apiVersion: apps/v1
       kind: Deployment
-      metadata: {name: ers-pgaas-agent}
+      metadata: {name: ers}
       spec:
         template:
           spec:
-            containers:
-              - name: agent
+            initContainers:
+              - name: pgaas-agent
                 env:
                   - {name: PGAAS_ENV, value: dev}
                   - {name: PGAAS_URL, value: "http://pgaas.infra-dev.svc.cluster.local:8090"}

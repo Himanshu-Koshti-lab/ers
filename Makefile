@@ -86,7 +86,7 @@ pgaas-token:
 	  test -n "$$token" || { echo "no token given"; exit 1; }; \
 	  kubectl -n $(NS) create secret generic ers-pgaas-token --from-literal=PGAAS_TOKEN="$$token" \
 	    --dry-run=client -o yaml | kubectl apply -f - >/dev/null && echo "secret/ers-pgaas-token saved"
-	@kubectl -n $(NS) rollout restart deploy/ers-pgaas-agent >/dev/null 2>&1 || true
+	@kubectl -n $(NS) rollout restart deploy/ers >/dev/null 2>&1 || true
 
 check-token:
 	@kubectl -n $(NS) get secret ers-pgaas-token >/dev/null 2>&1 || \
@@ -97,16 +97,17 @@ deploy: kafka-ready kind-load check-token
 	@existed=$$(kubectl -n $(NS) get deploy/ers -o name 2>/dev/null); \
 	  kubectl apply -k $(OVERLAY) && \
 	  if [ -n "$$existed" ]; then kubectl -n $(NS) rollout restart deploy/ers; fi
-	kubectl -n $(NS) rollout status deploy/ers-pgaas-agent --timeout=120s
-	@# ERS waits for the Secret ers-db, which pgaas-agent writes once PGaas sends the credentials.
+	@# pgaas-agent used to be a Deployment of its own; it is a sidecar in ERS's pod now, so the old one goes.
+	@kubectl -n $(NS) delete deploy/ers-pgaas-agent --ignore-not-found >/dev/null
+	@# ERS waits for the Secret ers-db, which its pgaas-agent sidecar writes once PGaas sends the credentials.
 	kubectl -n $(NS) rollout status deploy/ers --timeout=300s || \
-	  { echo "Still waiting for the database: kubectl -n $(NS) logs deploy/ers-pgaas-agent"; exit 1; }
+	  { echo "Still waiting for the database: kubectl -n $(NS) logs deploy/ers -c pgaas-agent"; exit 1; }
 	@echo "Now: make port-forward  ->  http://localhost:$(LOCAL_PORT)"
 
 status:
 	kubectl -n $(NS) get pods,svc -o wide
 	@db=$$(kubectl -n $(NS) get secret ers-db -o jsonpath='{.data.PGDATABASE}' 2>/dev/null | base64 -d); \
-	  echo "database: $${db:-not delivered yet (kubectl -n $(NS) logs deploy/ers-pgaas-agent)}"
+	  echo "database: $${db:-not delivered yet (kubectl -n $(NS) logs deploy/ers -c pgaas-agent)}"
 
 port-forward:
 	kubectl -n $(NS) port-forward svc/ers $(LOCAL_PORT):8098
