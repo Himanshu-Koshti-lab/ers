@@ -30,8 +30,7 @@ patches:
                 env:
                   - {name: PGAAS_ENV, value: dev}
                   - {name: PGAAS_URL, value: "http://pgaas.infra-dev.svc.cluster.local:8090"}
-  # Hawkeye's local Kafka (Docker), attached to the kind network by `make deploy` (make kafka-kind), so pods reach
-  # the brokers by their internal names. Dev also gets one-click dev login.
+  # The dev Kafka in infra-dev, run by Strimzi (Hawkeye repo, deploy/base/kafka.yaml). Dev also gets one-click dev login.
   - target: {kind: Deployment, name: ers}
     patch: |-
       apiVersion: apps/v1
@@ -43,5 +42,5 @@ patches:
             containers:
               - name: ers
                 env:
-                  - {name: KAFKA_BOOTSTRAP_SERVERS, value: "kafka-1:9092,kafka-2:9092,kafka-3:9092"}
+                  - {name: KAFKA_BOOTSTRAP_SERVERS, value: "kafka-kafka-bootstrap.infra-dev.svc:9092"}
                   - {name: ERS_DEV_LOGIN, value: "true"}
