@@ -43,10 +43,12 @@ class ClientApiController {
 
 	private final RegistrationService registrations;
 	private final EventGateway gateway;
+	private final LiveConsumers live;
 
-	ClientApiController(RegistrationService registrations, EventGateway gateway) {
+	ClientApiController(RegistrationService registrations, EventGateway gateway, LiveConsumers live) {
 		this.registrations = registrations;
 		this.gateway = gateway;
+		this.live = live;
 	}
 
 	@GetMapping("/api/v1/registration")
@@ -65,8 +67,7 @@ class ClientApiController {
 		if (r.getDirection() != Direction.CONSUMER) {
 			throw HttpProblem.forbidden("This key belongs to a producer registration: it may only POST events");
 		}
-		var records = gateway.consume(a.event().event().getTopic(), r.group(), max, Duration.ofMillis(Math.max(0, waitMs)),
-				a.shape().projector());
+		var records = live.take(a, max, Duration.ofMillis(Math.max(0, waitMs)));
 		if (!records.isEmpty()) {
 			registrations.recordUse(r.getId(), records.size(), 0);
 		}

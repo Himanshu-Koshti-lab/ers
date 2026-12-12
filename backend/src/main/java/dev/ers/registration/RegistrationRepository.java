@@ -18,4 +18,6 @@ interface RegistrationRepository extends JpaRepository<Registration, Long> {
 			Direction direction, Collection<Status> statuses);
 
 	long countByStatus(Status status);
+
+	List<Registration> findByStatusAndDirection(Status status, Direction direction);
 }

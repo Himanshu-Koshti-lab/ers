@@ -148,6 +148,16 @@ export interface Report {
   perDay: Day[]
 }
 
+export interface LiveConsumer {
+  group: string
+  clientId: string
+  state: 'STARTING' | 'RUNNING' | 'ERROR' | 'STOPPED'
+  partitions: number[]
+  buffered: number
+  error: string | null
+  since: string
+}
+
 export interface NewRequest {
   app: string
   event: string
@@ -292,6 +302,8 @@ export const api = {
   reject: (id: number, note: string) => request<Registration>('POST', `/api/registrations/${id}/reject`, { note }),
   revoke: (id: number, note: string) => request<Registration>('POST', `/api/registrations/${id}/revoke`, { note }),
   cancel: (id: number) => request<Registration>('POST', `/api/registrations/${id}/cancel`),
+  /** null when the registration has no live consumer (not an approved consumer registration). */
+  liveConsumer: (id: number) => get<LiveConsumer | null>(`/api/registrations/${id}/consumer`),
   issueKey: (id: number) => request<IssuedKey>('POST', `/api/registrations/${id}/key`),
   preview: (id: number, limit = 10) => get<Preview>(`/api/registrations/${id}/preview?limit=${limit}`),
   testEvent: (id: number, event: unknown) =>

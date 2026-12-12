@@ -37,10 +37,12 @@ class RegistrationController {
 
 	private final RegistrationService registrations;
 	private final EventGateway gateway;
+	private final LiveConsumers live;
 
-	RegistrationController(RegistrationService registrations, EventGateway gateway) {
+	RegistrationController(RegistrationService registrations, EventGateway gateway, LiveConsumers live) {
 		this.registrations = registrations;
 		this.gateway = gateway;
+		this.live = live;
 	}
 
 	@GetMapping("/api/registrations")
@@ -63,7 +65,9 @@ class RegistrationController {
 	@PostMapping("/api/registrations/{id}/approve")
 	RegistrationService.View approve(@PathVariable long id, @RequestBody(required = false) Decision body,
 			Authentication auth) {
-		return registrations.approve(Caller.of(auth), id, body == null ? null : body.note());
+		var view = registrations.approve(Caller.of(auth), id, body == null ? null : body.note());
+		live.reconcile();
+		return view;
 	}
 
 	@PostMapping("/api/registrations/{id}/reject")
@@ -75,12 +79,21 @@ class RegistrationController {
 	@PostMapping("/api/registrations/{id}/revoke")
 	RegistrationService.View revoke(@PathVariable long id, @RequestBody(required = false) Decision body,
 			Authentication auth) {
-		return registrations.revoke(Caller.of(auth), id, body == null ? null : body.note());
+		var view = registrations.revoke(Caller.of(auth), id, body == null ? null : body.note());
+		live.reconcile();
+		return view;
 	}
 
 	@PostMapping("/api/registrations/{id}/cancel")
 	RegistrationService.View cancel(@PathVariable long id, Authentication auth) {
 		return registrations.cancel(Caller.of(auth), id);
+	}
+
+	/** The registration's live consumer (approved consumer registrations): its group member, partitions, buffer. */
+	@GetMapping("/api/registrations/{id}/consumer")
+	ResponseEntity<LiveConsumers.Status> consumer(@PathVariable long id, Authentication auth) {
+		registrations.get(Caller.of(auth), id);
+		return live.status(id).map(ResponseEntity::ok).orElse(ResponseEntity.noContent().build());
 	}
 
 	/** The key is in this response only: never cached, never shown again. */

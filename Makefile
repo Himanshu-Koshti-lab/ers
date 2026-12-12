@@ -22,7 +22,7 @@ DEV_MAVEN_OPTS ?= -Xmx192m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
 DEV_JVM_ARGS ?= -Xms64m -Xmx256m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
 
 ## Development logins, shown on the sign-in page for one-click sign-in (ERS_DEV_LOGIN). Created on first start.
-DEV_LOGINS ?= ERS_DEV_LOGIN=true ERS_ADMIN_PASSWORD=admin-dev-password ERS_USER_PASSWORD=user-dev-password
+DEV_LOGINS ?= ERS_GROUP_PREFIX=ers.local ERS_DEV_LOGIN=true ERS_ADMIN_PASSWORD=admin-dev-password ERS_USER_PASSWORD=user-dev-password
 
 backend:
 	source $(DB_SCRIPT) && cd backend && MAVEN_OPTS="$(DEV_MAVEN_OPTS)" $(DEV_LOGINS) ./mvnw spring-boot:run -Dspring-boot.run.jvmArguments="$(DEV_JVM_ARGS)"

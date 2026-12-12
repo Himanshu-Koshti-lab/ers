@@ -15,6 +15,7 @@ services:
       - SPRING_DATASOURCE_USERNAME
       - SPRING_DATASOURCE_PASSWORD
       # Local development stack: one-click dev logins are on.
+      - ERS_GROUP_PREFIX=ers.local
       - ERS_DEV_LOGIN=true
       - ERS_ADMIN_PASSWORD=admin-dev-password
       - ERS_USER_PASSWORD=user-dev-password

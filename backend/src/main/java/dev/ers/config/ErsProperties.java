@@ -11,10 +11,12 @@ public record ErsProperties(Topics topics, Consume consume, boolean seedCatalog,
 	}
 
 	/**
-	 * Reading for consumers. start: where a consumer's first read begins (earliest or latest). maxRecords: the most
-	 * one call returns. maxWaitMs: how long one call waits for records when there are none yet.
+	 * Reading for consumers. start: where a new consumer group begins (earliest or latest). maxRecords: the most one
+	 * call returns. maxWaitMs: how long one call waits for records when there are none yet. groupPrefix: consumer
+	 * groups are named groupPrefix.app.id, so two ERS instances on one Kafka (local and kind) never share a group.
+	 * buffer: how many records a live consumer reads ahead per registration.
 	 */
-	public record Consume(String start, int maxRecords, int maxWaitMs) {
+	public record Consume(String start, int maxRecords, int maxWaitMs, String groupPrefix, int buffer) {
 	}
 
 	public record Auth(String adminUsername, String adminPassword, String userUsername, String userPassword,

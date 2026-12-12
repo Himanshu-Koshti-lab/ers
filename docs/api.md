@@ -22,9 +22,10 @@ What this key may do.
 
 ### `GET /api/v1/events?max=50&waitMs=1000` (consumers)
 
-The next events after the last call, up to `max` (at most `ERS_CONSUME_MAX`). If none are there yet, it waits up
-to `waitMs` (at most `ERS_CONSUME_MAX_WAIT_MS`). What it returns counts as delivered: the next call continues
-after it.
+The next events after the last call, up to `max` (at most `ERS_CONSUME_MAX`), from the registration's live
+consumer. If none are there yet, it waits up to `waitMs` (at most `ERS_CONSUME_MAX_WAIT_MS`). What it returns is
+committed before the answer: the next call continues after it. `503` if the live consumer is not running (Kafka
+down, or just approved).
 
 ```json
 {"event": "card-swipe", "version": 2, "count": 1, "records": [
@@ -73,6 +74,7 @@ Changes need the CSRF header (`X-XSRF-TOKEN`, the value of the `XSRF-TOKEN` cook
 | `POST /api/registrations/{id}/reject` | admin | `{note}` (required) |
 | `POST /api/registrations/{id}/revoke` | admin | `{note}` (required) |
 | `POST /api/registrations/{id}/key` | requester | Issues or replaces the key; the only response that holds it |
+| `GET /api/registrations/{id}/consumer` | requester, admin | The live consumer: `{group, clientId, state, partitions, buffered, error, since}`; 204 when there is none |
 | `GET /api/registrations/{id}/preview?limit=10` | requester (approved), admin | Latest events in the registration's shape, newest first; an example event |
 | `POST /api/registrations/{id}/test-event` | requester | Publishes one event for an approved producer registration |
 | `GET /api/reports/summary?days=30` | anyone | The request report (own or all) |

@@ -115,9 +115,9 @@ public class Registration {
 		this.lastUsedAt = now;
 	}
 
-	/** The Kafka consumer group of this registration. */
-	public String group() {
-		return "ers." + app + "." + id;
+	/** The Kafka consumer group of this registration: prefix.app.id, e.g. ers.fraud-service.1. */
+	public String group(String prefix) {
+		return prefix + "." + app + "." + id;
 	}
 
 	public Long getId() {
