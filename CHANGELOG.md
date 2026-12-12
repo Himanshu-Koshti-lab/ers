@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Changed
+- **pgaas-agent is a sidecar in ERS's pod** instead of a Deployment of its own, as in Falcon. Only the agent container
+  gets a Kubernetes token (projected volume); the app has none. The agent listens on 9080 inside the pod; the Service
+  `ers-pgaas-agent` keeps its name and port 8080, so the PGaas registry entry is unchanged. `make deploy` removes the
+  old agent Deployment; agent logs: `kubectl logs deploy/ers -c pgaas-agent`.
 - **Kafka in kind:** the dev overlay uses the Strimzi Kafka in `infra-dev` (`kafka-kafka-bootstrap.infra-dev.svc:9092`,
   deployed from the Hawkeye repo) instead of the Docker brokers attached to the kind network. `make kafka-kind` is
   replaced by `make kafka-ready`, which `make deploy` runs first. Local runs keep the Docker brokers.

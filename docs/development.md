@@ -47,6 +47,23 @@ ERS runs next to EDS in `product-dev` and gets its database from PGaas (`infra-d
 
 `make status` and `make undeploy` work as in EDS. The namespace and the database in PGaas stay.
 
+## pgaas-agent as a sidecar
+
+pgaas-agent runs **in ERS's pod**, as a native sidecar (an init container with `restartPolicy: Always`), not as a
+Deployment of its own. It starts first; on the very first start ERS waits for the Secret `ers-db` that the agent
+writes once PGaas delivers. Every ERS pod has its own agent; any of them can receive the delivery, and the
+credentials stay the same when an agent asks again.
+
+- **Only the agent has a Kubernetes token.** The pod runs as the ServiceAccount `ers-pgaas-agent` with
+  `automountServiceAccountToken: false`; the projected volume `agent-sa` (token, CA, namespace) is mounted into the
+  agent container alone.
+- **The registry address did not change.** The Service `ers-pgaas-agent` selects the ERS pods and forwards its port
+  8080 to the sidecar's port 9080 (not 8080: the agent shares the pod's network with the app), so
+  `http://ers-pgaas-agent.product-dev.svc.cluster.local:8080` still works.
+- **The Service also routes to pods that are not Ready yet** (`publishNotReadyAddresses`). A pod is Ready only when
+  the app is, and the app needs the Secret first: without this a first install could never receive the delivery.
+- Logs: `kubectl -n product-dev logs deploy/ers -c pgaas-agent`.
+
 ## Releasing
 
 Same as the other platform apps:
