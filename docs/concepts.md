@@ -59,18 +59,28 @@ keeps only its SHA-256. Issuing again replaces the key, and the old one stops wo
 
 ## Consuming: only your fields
 
-`GET /api/v1/events` returns the next events after where the application last stopped.
+Every approved consumer registration has a **live consumer** in ERS:
+
+- **Group member:** it is a real member of the registration's consumer group, so Kafka tools such as Hawkeye show
+  the group with its member (client id `ers-<app>-<id>`), partitions and lag.
+- **Lifecycle:** it starts on approval (and when ERS starts) and leaves the group when the registration is revoked.
+- **Group name:** `<prefix>.<app>.<id>`, for example `ers.fraud-service.1`. The prefix is `ERS_GROUP_PREFIX`:
+  local runs use `ers.local`, so a local ERS and the one in kind never share a group on the shared Kafka.
+- **First read:** a new group starts at the beginning of the topic (`ERS_CONSUME_START=earliest`, or `latest`).
+
+The live consumer reads ahead into a small buffer (`ERS_CONSUME_BUFFER`). `GET /api/v1/events` hands the
+application records from that buffer:
 
 - **Shape:** each event is cut down to the registered fields, in the same nesting. A field the event lacks comes
   as `null`, so every event has the same keys.
 - **Version header:** events published through ERS carry the producer's version (`ers-version`). Events written to
   the topic without ERS have no version.
-- **Position:** each consumer registration has its own consumer group (`ers.<app>.<id>`), and ERS commits after
-  each call.
-- **Start:** the first call starts at the beginning of the topic (`ERS_CONSUME_START=earliest`, or `latest`).
+- **Commits:** ERS commits exactly what it handed out before answering, so the next call continues there. Records
+  read ahead but not yet handed out are not committed: after a restart they are read again.
 
-The request page's **Preview** reads the latest events in the same shape without moving the group. Admins can
-preview a pending request to see what they are approving.
+The request page shows the live consumer (in the group, its partitions, how many records it holds). Its
+**Preview** reads the latest events in the same shape without moving the group. Admins can preview a pending
+request to see what they are approving.
 
 ## Producing: checked events
 

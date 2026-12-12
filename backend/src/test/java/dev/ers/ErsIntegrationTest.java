@@ -1,10 +1,12 @@
 package dev.ers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.util.List;
 import java.util.Map;
 
+import org.apache.kafka.clients.admin.Admin;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -56,6 +58,15 @@ class ErsIntegrationTest {
 	@Autowired
 	KafkaTemplate<String, String> kafka;
 
+	@Autowired
+	Admin kafkaAdmin;
+
+	/** Client ids of the members of a consumer group, as Kafka tools (Hawkeye) show them. */
+	private List<String> members(String group) throws Exception {
+		var d = kafkaAdmin.describeConsumerGroups(List.of(group)).all().get().get(group);
+		return d.members().stream().map(m -> m.clientId()).toList();
+	}
+
 	@Test
 	void requestApproveProduceConsumeRevoke() throws Exception {
 		var admin = new ApiClient(port, json);
@@ -103,6 +114,11 @@ class ErsIntegrationTest {
 		assertThat(admin.post("/api/registrations/" + consumerId + "/approve", Map.of("note", "ok")).status()).isEqualTo(200);
 		assertThat(admin.post("/api/registrations/" + producerId + "/approve", null).status()).isEqualTo(200);
 
+		// Approved: a live consumer joins the registration's group, before the application ever calls.
+		String group = "ers.fraud-service." + consumerId;
+		await().atMost(java.time.Duration.ofSeconds(30)).untilAsserted(() -> assertThat(members(group)).containsExactly("ers-fraud-service-" + consumerId));
+		assertThat(user.get("/api/registrations/" + consumerId + "/consumer").body().get("group").asString()).isEqualTo(group);
+
 		String consumerKey = user.post("/api/registrations/" + consumerId + "/key", null).body().get("key").asString();
 		String producerKey = user.post("/api/registrations/" + producerId + "/key", null).body().get("key").asString();
 		assertThat(consumerKey).startsWith("ers_");
@@ -145,6 +161,8 @@ class ErsIntegrationTest {
 		assertThat(admin.post("/api/registrations/" + consumerId + "/revoke", Map.of("note", "no longer needed")).status())
 			.isEqualTo(200);
 		assertThat(user.withKey("GET", "/api/v1/events", consumerKey, null).status()).isEqualTo(401);
+		// ...and its consumer leaves the group.
+		await().atMost(java.time.Duration.ofSeconds(30)).untilAsserted(() -> assertThat(members(group)).isEmpty());
 
 		// Report: the user sees their own three requests (one refused at 400 never existed).
 		JsonNode report = user.get("/api/reports/summary?days=7").body();

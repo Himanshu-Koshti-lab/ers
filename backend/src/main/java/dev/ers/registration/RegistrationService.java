@@ -56,13 +56,27 @@ public class RegistrationService {
 	private final CatalogService catalog;
 	private final Fields fields;
 	private final Clock clock;
+	private final String groupPrefix;
 	private final SecureRandom random = new SecureRandom();
 
-	public RegistrationService(RegistrationRepository registrations, CatalogService catalog, Fields fields, Clock clock) {
+	public RegistrationService(RegistrationRepository registrations, CatalogService catalog, Fields fields, Clock clock,
+			dev.ers.config.ErsProperties props) {
 		this.registrations = registrations;
 		this.catalog = catalog;
 		this.fields = fields;
 		this.clock = clock;
+		this.groupPrefix = props.consume().groupPrefix();
+	}
+
+	/** The consumer group of a registration. */
+	public String group(Registration r) {
+		return r.group(groupPrefix);
+	}
+
+	/** Every approved consumer registration, with its shape: the consumers ERS keeps running. */
+	@Transactional(readOnly = true)
+	public List<Access> approvedConsumers() {
+		return registrations.findByStatusAndDirection(Status.APPROVED, Direction.CONSUMER).stream().map(this::access).toList();
 	}
 
 	@Transactional
@@ -273,7 +287,7 @@ public class RegistrationService {
 				r.getDirection(), shape.fields(), sensitive, r.getPurpose(), r.getStatus(), r.getRequestedBy(),
 				r.getCreatedAt(), r.getDecidedBy(), r.getDecidedAt(), r.getDecisionNote(), r.getKeyPrefix(),
 				r.getKeyHash() == null ? null : r.getKeyIssuedAt(), r.getDelivered(), r.getPublished(), r.getLastUsedAt(),
-				r.getDirection() == Direction.CONSUMER ? r.group() : null, resolved.version().getStatus(), latest);
+				r.getDirection() == Direction.CONSUMER ? r.group(groupPrefix) : null, resolved.version().getStatus(), latest);
 	}
 
 	private static String clean(String note, boolean required) {

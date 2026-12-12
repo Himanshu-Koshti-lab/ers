@@ -46,9 +46,14 @@ ers:
     partitions: ${ERS_TOPIC_PARTITIONS:3}
     replication-factor: ${ERS_TOPIC_REPLICATION:3}
   consume:
-    # Where a consumer registration's first read starts: earliest (everything on the topic) or latest (only events
-    # written after that first read).
+    # Every approved consumer registration has a live consumer in group <group-prefix>.<app>.<id>, visible in Kafka
+    # tools (Hawkeye). The prefix keeps two ERS instances on one Kafka apart: `make backend` and docker compose use
+    # ers.local, kind keeps the default.
+    group-prefix: ${ERS_GROUP_PREFIX:ers}
+    # Where a new group starts: earliest (everything on the topic) or latest (only events written after approval).
     start: ${ERS_CONSUME_START:earliest}
+    # Records a live consumer reads ahead and holds for its application.
+    buffer: ${ERS_CONSUME_BUFFER:500}
     max-records: ${ERS_CONSUME_MAX:500}
     max-wait-ms: ${ERS_CONSUME_MAX_WAIT_MS:10000}
   # An empty catalogue gets the example events card-swipe (v1, v2) and account-opened.

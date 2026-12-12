@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Live consumers:** every approved consumer registration has a consumer that stays in its group. Kafka tools such
+  as Hawkeye now show the group with its member (`ers-<app>-<id>`), partitions and lag. It starts on approval and
+  leaves the group on revoke. The request page shows it.
+
+### Changed
+- **`GET /api/v1/events`** hands out records the live consumer read ahead (`ERS_CONSUME_BUFFER`) and commits them
+  before answering. It no longer opens a consumer per call.
+- **Group names:** consumer groups are `<ERS_GROUP_PREFIX>.<app>.<id>`. Local runs use `ers.local`, so a local ERS
+  no longer shares a group with the one in kind; kind keeps `ers`.
+
 ## [0.1.0] - 2026-12-12
 
 First version.

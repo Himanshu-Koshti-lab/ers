@@ -18,7 +18,9 @@ Flyway creates the schema (`db/migration`), with its history in `ers_schema_hist
 | `KAFKA_BOOTSTRAP_SERVERS` | `localhost:19092,localhost:29092,localhost:39092` | The shared Kafka from the Hawkeye repo. In kind: `kafka-1:9092,…` |
 | `ERS_TOPIC_PARTITIONS` | `3` | For topics ERS creates for new events |
 | `ERS_TOPIC_REPLICATION` | `3` | Capped at the number of brokers |
-| `ERS_CONSUME_START` | `earliest` | Where a consumer registration's first read starts: `earliest` or `latest` |
+| `ERS_GROUP_PREFIX` | `ers` | Consumer groups are `<prefix>.<app>.<id>`. `make backend` and docker compose use `ers.local`, so a local ERS never shares a group with the one in kind |
+| `ERS_CONSUME_START` | `earliest` | Where a new consumer group starts: `earliest` or `latest` |
+| `ERS_CONSUME_BUFFER` | `500` | Records each live consumer reads ahead for its application |
 | `ERS_CONSUME_MAX` | `500` | The most events one `GET /api/v1/events` returns |
 | `ERS_CONSUME_MAX_WAIT_MS` | `10000` | The longest one call waits when there are no events yet |
 

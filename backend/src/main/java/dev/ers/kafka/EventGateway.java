@@ -4,11 +4,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Properties;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
@@ -16,7 +13,6 @@ import java.util.function.Function;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.TopicPartition;
@@ -25,23 +21,18 @@ import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
-import dev.ers.config.ErsProperties;
 import dev.ers.web.HttpProblem;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Reads and writes events for registrations.
+ * Reads and writes events for registrations. (Consumer registrations read through LiveConsumers: one long-running
+ * consumer per registration.)
  * <ul>
- * <li>{@link #consume}: the next records for a consumer registration. Each registration has its own consumer group
- * (ers.&lt;app&gt;.&lt;id&gt;); ERS commits after handing records out, so the next call continues where this one
- * stopped and two registrations never steal each other's records.</li>
  * <li>{@link #preview}: the latest records of a topic, read without a group (nothing is committed).</li>
  * <li>{@link #publish}: one record, with ers-event, ers-version and ers-producer headers.</li>
  * </ul>
- * The consumer is opened for each call (partitions assigned, no group rebalancing), which keeps ERS stateless between
- * calls at the price of a short connect per call: fine for the volumes this console is for.
  */
 @Service
 public class EventGateway {
@@ -52,72 +43,11 @@ public class EventGateway {
 	private final ConsumerFactory<String, String> consumers;
 	private final KafkaTemplate<String, String> kafka;
 	private final JsonMapper json;
-	private final ErsProperties.Consume config;
-	/** One call at a time per consumer group: two at once would hand out the same records. */
-	private final Map<String, Object> locks = new ConcurrentHashMap<>();
 
-	EventGateway(ConsumerFactory<String, String> consumers, KafkaTemplate<String, String> kafka, JsonMapper json,
-			ErsProperties props) {
+	EventGateway(ConsumerFactory<String, String> consumers, KafkaTemplate<String, String> kafka, JsonMapper json) {
 		this.consumers = consumers;
 		this.kafka = kafka;
 		this.json = json;
-		this.config = props.consume();
-	}
-
-	public int maxRecords() {
-		return config.maxRecords();
-	}
-
-	/** Up to max records after the group's committed position, shaped by project; their positions are committed. */
-	public List<EventRecord> consume(String topic, String group, int max, Duration wait,
-			Function<JsonNode, JsonNode> project) {
-		int limit = Math.max(1, Math.min(max, config.maxRecords()));
-		long waitMs = Math.max(0, Math.min(wait.toMillis(), config.maxWaitMs()));
-		synchronized (locks.computeIfAbsent(group, g -> new Object())) {
-			try (Consumer<String, String> c = open(group, limit)) {
-				var partitions = partitions(c, topic);
-				c.assign(partitions);
-				var committed = c.committed(new java.util.HashSet<>(partitions), Duration.ofSeconds(5));
-				Map<TopicPartition, Long> next = new HashMap<>();
-				for (TopicPartition tp : partitions) {
-					OffsetAndMetadata at = committed.get(tp);
-					if (at != null) {
-						c.seek(tp, at.offset());
-					}
-					else if ("latest".equalsIgnoreCase(config.start())) {
-						c.seekToEnd(List.of(tp));
-					}
-					else {
-						c.seekToBeginning(List.of(tp));
-					}
-					next.put(tp, c.position(tp, Duration.ofSeconds(5)));
-				}
-
-				List<EventRecord> out = new ArrayList<>();
-				long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs);
-				do {
-					long left = Math.max(0, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()));
-					for (ConsumerRecord<String, String> r : c.poll(Duration.ofMillis(Math.max(left, 100)))) {
-						if (out.size() >= limit) {
-							break;
-						}
-						out.add(shape(r, project));
-						next.put(new TopicPartition(r.topic(), r.partition()), r.offset() + 1);
-					}
-				}
-				while (out.size() < limit && out.isEmpty() && System.nanoTime() < deadline);
-
-				// Commit every partition: the delivered ones move on; untouched ones keep their (first-call) start, so
-				// "latest" means from the first call, not from every call.
-				Map<TopicPartition, OffsetAndMetadata> commit = new HashMap<>();
-				next.forEach((tp, off) -> commit.put(tp, new OffsetAndMetadata(off)));
-				c.commitSync(commit, Duration.ofSeconds(5));
-				return out;
-			}
-			catch (KafkaException e) {
-				throw HttpProblem.unavailable("Kafka: " + e.getMessage());
-			}
-		}
 	}
 
 	/** The latest records of the topic (up to limit, newest first), shaped by project. Commits nothing. */
@@ -183,7 +113,8 @@ public class EventGateway {
 		return infos.stream().map(i -> new TopicPartition(topic, i.partition())).toList();
 	}
 
-	private EventRecord shape(ConsumerRecord<String, String> r, Function<JsonNode, JsonNode> project) {
+	/** A record as ERS hands it out: its position, ERS headers and the projected data. */
+	public EventRecord shape(ConsumerRecord<String, String> r, Function<JsonNode, JsonNode> project) {
 		JsonNode data = null;
 		try {
 			JsonNode root = r.value() == null ? null : json.readTree(r.value());

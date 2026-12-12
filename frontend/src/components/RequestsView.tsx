@@ -293,6 +293,7 @@ function RequestDetail({
                 </span>
               </>
             )}
+            {consumer && reg.status === 'APPROVED' && <LiveRow id={reg.id} />}
             {reg.status === 'APPROVED' && (
               <>
                 <span className="k">access key</span>
@@ -352,6 +353,30 @@ function RequestDetail({
         />
       )}
     </div>
+  )
+}
+
+/** The registration's live consumer: a member of its group, as Kafka tools (Hawkeye) show it. */
+function LiveRow({ id }: { id: number }) {
+  const live = usePoll(() => api.liveConsumer(id), [id], 3000)
+  const c = live.data
+  const tone = !c ? 'idle' : c.state === 'RUNNING' ? 'ok' : c.state === 'ERROR' ? 'bad' : 'warn'
+  return (
+    <>
+      <span className="k">live consumer</span>
+      <span className="v" title={c?.error ?? undefined}>
+        <span className={`badge ${tone}`}>
+          <span className={`dot ${tone}`} />
+          {!c ? (live.loading ? '…' : 'not running') : c.state === 'RUNNING' ? 'in the group' : c.state.toLowerCase()}
+        </span>{' '}
+        {c && (
+          <>
+            <code>{c.clientId}</code> · partitions {c.partitions.length ? c.partitions.join(', ') : '—'} · {count(c.buffered)} read ahead
+            {c.error && <span className="bad-text"> · {c.error}</span>}
+          </>
+        )}
+      </span>
+    </>
   )
 }
 
