@@ -41,6 +41,10 @@ public class Registration {
 	private String purpose;
 
 	@Enumerated(EnumType.STRING)
+	@Column(nullable = false, length = 8)
+	private Delivery delivery;
+
+	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 10)
 	private Status status;
 
@@ -80,8 +84,9 @@ public class Registration {
 	protected Registration() {
 	}
 
-	Registration(String app, Long eventId, int version, Direction direction, String fields, String purpose,
-			String requestedBy, Instant now) {
+	Registration(String app, Long eventId, int version, Direction direction, Delivery delivery, String fields,
+			String purpose, String requestedBy, Instant now) {
+		this.delivery = delivery;
 		this.app = app;
 		this.eventId = eventId;
 		this.version = version;
@@ -138,6 +143,10 @@ public class Registration {
 
 	public Direction getDirection() {
 		return direction;
+	}
+
+	public Delivery getDelivery() {
+		return delivery;
 	}
 
 	String getFields() {

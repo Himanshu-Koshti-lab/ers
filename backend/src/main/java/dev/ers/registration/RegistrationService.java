@@ -38,7 +38,7 @@ public class RegistrationService {
 	private static final Set<Status> OPEN = Set.of(Status.PENDING, Status.APPROVED);
 
 	public record View(long id, String app, String event, String topic, int version, Direction direction,
-			List<FieldSpec> fields, List<String> sensitive, String purpose, Status status, String requestedBy,
+			Delivery delivery, List<FieldSpec> fields, List<String> sensitive, String purpose, Status status, String requestedBy,
 			Instant createdAt, String decidedBy, Instant decidedAt, String decisionNote, String keyPrefix,
 			Instant keyIssuedAt, long delivered, long published, Instant lastUsedAt, String consumerGroup,
 			VersionStatus versionStatus, int latestVersion) {
@@ -73,15 +73,21 @@ public class RegistrationService {
 		return r.group(groupPrefix);
 	}
 
-	/** Every approved consumer registration, with its shape: the consumers ERS keeps running. */
+	/**
+	 * Every approved consumer registration that reads through ERS, with its shape: the consumers ERS keeps running. A
+	 * DIRECT registration reads Kafka itself in its group, so ERS must not join that group.
+	 */
 	@Transactional(readOnly = true)
 	public List<Access> approvedConsumers() {
-		return registrations.findByStatusAndDirection(Status.APPROVED, Direction.CONSUMER).stream().map(this::access).toList();
+		return registrations.findByStatusAndDirection(Status.APPROVED, Direction.CONSUMER).stream()
+			.filter(r -> r.getDelivery() == Delivery.ERS)
+			.map(this::access)
+			.toList();
 	}
 
 	@Transactional
 	public View request(Caller caller, String app, String event, Integer version, Direction direction,
-			List<String> chosen, String purpose) {
+			Delivery delivery, List<String> chosen, String purpose) {
 		if (app == null || !APP.matcher(app).matches()) {
 			throw HttpProblem.badRequest("Application: 3-40 characters, lowercase letters, digits and '-', starting with a letter");
 		}
@@ -122,8 +128,9 @@ public class RegistrationService {
 		}
 		// Keep the version's field order, so every consumer of a version sees the same key order.
 		var ordered = resolved.fields().stream().map(FieldSpec::name).filter(names::contains).toList();
-		var r = registrations.save(new Registration(app, eventId, version, direction, fields.writeNames(ordered), why,
-				caller.username(), clock.instant()));
+		var r = registrations.save(new Registration(app, eventId, version, direction,
+				delivery == null ? Delivery.ERS : delivery, fields.writeNames(ordered), why, caller.username(),
+				clock.instant()));
 		return view(r);
 	}
 
@@ -284,7 +291,7 @@ public class RegistrationService {
 		shape.fields().stream().filter(FieldSpec::sensitive).forEach(f -> sensitive.add(f.name()));
 		int latest = catalog.get(resolved.event().getName()).versions().getFirst().version();
 		return new View(r.getId(), r.getApp(), resolved.event().getName(), resolved.event().getTopic(), r.getVersion(),
-				r.getDirection(), shape.fields(), sensitive, r.getPurpose(), r.getStatus(), r.getRequestedBy(),
+				r.getDirection(), r.getDelivery(), shape.fields(), sensitive, r.getPurpose(), r.getStatus(), r.getRequestedBy(),
 				r.getCreatedAt(), r.getDecidedBy(), r.getDecidedAt(), r.getDecisionNote(), r.getKeyPrefix(),
 				r.getKeyHash() == null ? null : r.getKeyIssuedAt(), r.getDelivered(), r.getPublished(), r.getLastUsedAt(),
 				r.getDirection() == Direction.CONSUMER ? r.group(groupPrefix) : null, resolved.version().getStatus(), latest);

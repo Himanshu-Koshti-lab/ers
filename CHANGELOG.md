@@ -1,5 +1,20 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Kafka direct delivery.** A registration can now be `DIRECT`: the application reads or writes the topic with its
+  own Kafka client, so there is no ERS call per event. `GET /api/v1/registration` gives it the bootstrap servers,
+  topic, consumer group (consumers) and ERS headers to set (producers); `GET`/`POST /api/v1/events` answer `409` for
+  it. ERS starts no live consumer for a DIRECT consumer and shows its group's members and lag from Kafka
+  (`GET /api/registrations/{id}/group`); a DIRECT application's check-ins show as "last check-in". The request form
+  has a "Through: ERS API / Kafka direct" choice. Existing registrations stay `ERS` (Flyway V2).
+- **card-swipe-approved v1** on topic `card-swipes-approved` in the example catalogue: the swipes EDS approved, with
+  the last 4 digits of the card instead of the number.
+
+### Fixed
+- The integration test's group check failed on Kafka 4, which answers "group not found" for a group with no members.
+
 ## [1.1.0] - 2026-12-13
 
 New look, the same as PGaas: top bar with title and description, status bar for Kafka, collapsible sidebar rail.
