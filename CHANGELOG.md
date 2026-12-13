@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Layout as in PGaas:** the top bar shows the page title with a one-line description (and an `ERS /` crumb back to
+  the requests), with `+ New request` on the right. Kafka moved from the top bar and the sidebar box to a status bar at
+  the bottom: connection and brokers, bootstrap servers, and the pending count.
+- **Sidebar as in PGaas:** views, then the signed-in session pinned to the bottom. Collapse with « or Ctrl+B (the
+  `[` key still works) into a 60 px icon rail with the account, theme and sign-out buttons, so you can sign out
+  without expanding it.
+
 ## [1.0.0] - 2026-12-13
 
 First major release (0.1.0 was never tagged, so this also covers it): ERS with live consumers, its Kafka in kind and
