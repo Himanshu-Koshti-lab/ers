@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { AppStatus, Me } from '../api'
-import { count } from '../format'
+import type { Me } from '../api'
 import { ThemeSwitch, ThemeToggle } from '../theme'
 
 export type View = 'requests' | 'new' | 'catalog' | 'reports' | 'users' | 'account'
@@ -14,95 +13,147 @@ export const TITLES: Record<View, string> = {
   account: 'Account',
 }
 
-const GROUPS: { label: string; items: { id: View; glyph: string; hint: string }[] }[] = [
+/** One line under each title in the top bar, as PGaas does. */
+export const NOTES: Record<View, string> = {
+  requests: 'Pending, approved and rejected registrations, with keys and previews',
+  new: 'Ask to produce or consume an event, with only the fields you need',
+  catalog: 'Events, their topics and versions with their fields',
+  reports: 'Requests by status, event, app and day',
+  users: 'Logins and roles',
+  account: 'Your password',
+}
+
+const GROUPS: { label: string; items: { id: View; glyph: string }[] }[] = [
   {
     label: 'Registrations',
     items: [
-      { id: 'requests', glyph: '≡', hint: 'Registration requests: pending, approved, rejected; keys and previews' },
-      { id: 'new', glyph: '+', hint: 'Ask to produce or consume an event, with the fields you need' },
+      { id: 'requests', glyph: '≡' },
+      { id: 'new', glyph: '+' },
     ],
   },
-  {
-    label: 'Events',
-    items: [{ id: 'catalog', glyph: '◇', hint: 'Events, their topics and versions with their fields' }],
-  },
-  { label: 'Overview', items: [{ id: 'reports', glyph: '◰', hint: 'Requests by status, event, app and day; CSV export' }] },
-  { label: 'Admin', items: [{ id: 'users', glyph: '⚇', hint: 'Logins and roles' }] },
+  { label: 'Events', items: [{ id: 'catalog', glyph: '◇' }] },
+  { label: 'Overview', items: [{ id: 'reports', glyph: '◰' }] },
+  { label: 'Admin', items: [{ id: 'users', glyph: '◉' }] },
 ]
 
 const KEY = 'ers.sidebar'
 
-function initiallyCollapsed() {
-  try {
-    return localStorage.getItem(KEY) === 'collapsed'
-  } catch {
-    return false
-  }
+/** Collapsed or not, remembered in this browser. Ctrl+B (⌘B) toggles it, as in PGaas; the [ key still works. */
+function useCollapsed() {
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(KEY) === 'collapsed'
+    } catch {
+      return false
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEY, collapsed ? 'collapsed' : 'expanded')
+    } catch {
+      // storage blocked: the choice lasts for this page only
+    }
+  }, [collapsed])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        setCollapsed((c) => !c)
+        return
+      }
+      const t = e.target as HTMLElement
+      if (e.key !== '[' || e.ctrlKey || e.metaKey || e.altKey || t.closest('input, textarea, select, [contenteditable]')) return
+      setCollapsed((c) => !c)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  return [collapsed, () => setCollapsed((c) => !c)] as const
 }
 
-/** Left rail: brand, views, Kafka and the pending count, theme. Collapses to icons (button or the [ key). */
+/**
+ * Left rail, as in PGaas: brand with «, the views, and the signed-in session pinned to the bottom. Kafka and the
+ * connection are in the status bar, said once. Collapses to a narrow rail of icons (names in tooltips).
+ */
 export default function Sidebar({
   view,
   onView,
-  status,
-  statusError,
+  pending,
   me,
   onSignOut,
 }: {
   view: View
   onView: (v: View) => void
-  status: AppStatus | null
-  statusError: string | null
+  pending: number
   me: Me
   onSignOut: () => void
 }) {
   const admin = me.role === 'admin'
-  const [collapsed, setCollapsed] = useState(initiallyCollapsed)
-  const toggle = () =>
-    setCollapsed((c) => {
-      try {
-        localStorage.setItem(KEY, c ? 'expanded' : 'collapsed')
-      } catch {
-        // storage blocked: the choice lasts for this page only
-      }
-      return !c
-    })
+  const [collapsed, toggle] = useCollapsed()
+  const groups = GROUPS.filter((g) => admin || g.label !== 'Admin')
+  const pendingHint = admin ? 'Requests waiting for an admin' : 'Your requests waiting for an admin'
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement
-      if (e.key !== '[' || e.ctrlKey || e.metaKey || e.altKey || t.closest('input, textarea, select, [contenteditable]')) return
-      toggle()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-
-  const kafka = status?.kafka
-  const tone = !status ? (statusError ? 'bad' : 'none') : kafka?.reachable ? 'ok' : 'bad'
-  const pending = status?.pending ?? 0
+  if (collapsed) {
+    return (
+      <aside className="sidebar collapsed" aria-label="Sidebar (collapsed)">
+        <div className="sb-brand">
+          <img src="/favicon.svg" alt="ERS" width={28} height={28} title="ERS: Event Register Service" />
+        </div>
+        <button className="icon-btn sb-toggle" onClick={toggle} title="Expand sidebar (Ctrl+B)" aria-label="Expand sidebar" aria-expanded={false}>
+          »
+        </button>
+        <div className="sb-groups">
+          {groups.map((g) => (
+            <nav key={g.label} className="sb-links" aria-label={g.label}>
+              {g.items.map((n) => (
+                <button
+                  key={n.id}
+                  className={`rail-item${view === n.id ? ' active' : ''}`}
+                  onClick={() => onView(n.id)}
+                  title={n.id === 'requests' && pending > 0 ? `${TITLES[n.id]} · ${pending} pending` : TITLES[n.id]}
+                  aria-label={TITLES[n.id]}
+                  aria-current={view === n.id ? 'page' : undefined}
+                >
+                  <span className="nav-glyph">{n.glyph}</span>
+                  {n.id === 'requests' && pending > 0 && <span className="dot warn" />}
+                </button>
+              ))}
+            </nav>
+          ))}
+        </div>
+        <div className="sb-session">
+          <button
+            className={`avatar avatar-btn${view === 'account' ? ' active' : ''}`}
+            onClick={() => onView('account')}
+            title={`${me.username} (${me.role}): change password`}
+            aria-label="Change password"
+          >
+            {me.username.slice(0, 1).toUpperCase()}
+          </button>
+          <ThemeToggle />
+          <button className="icon-btn sb-signout" onClick={onSignOut} title="Sign out" aria-label="Sign out">
+            ⏻
+          </button>
+        </div>
+      </aside>
+    )
+  }
 
   return (
-    <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`} aria-label="Sidebar">
+    <aside className="sidebar" aria-label="Sidebar">
       <div className="sb-brand">
-        <img src="/favicon.svg" alt="ERS" className="sb-logo" width={32} height={32} title={collapsed ? 'ERS · Event Register Service' : undefined} />
+        <img src="/favicon.svg" alt="" width={28} height={28} />
         <div className="sb-brand-text">
           <div className="sb-title">ERS</div>
           <div className="sb-sub">Event Register Service</div>
         </div>
-        <button
-          className="icon sb-toggle"
-          onClick={toggle}
-          aria-expanded={!collapsed}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          title={`${collapsed ? 'Expand' : 'Collapse'} sidebar  [`}
-        >
-          <Chevron left={!collapsed} />
+        <button className="icon-btn sb-toggle" onClick={toggle} title="Collapse sidebar (Ctrl+B)" aria-label="Collapse sidebar" aria-expanded>
+          «
         </button>
       </div>
 
       <div className="sb-groups">
-        {GROUPS.filter((g) => admin || g.label !== 'Admin').map((g) => (
+        {groups.map((g) => (
           <div key={g.label} className="sb-group">
             <div className="sb-section">
               <span>{g.label}</span>
@@ -113,13 +164,13 @@ export default function Sidebar({
                   key={n.id}
                   className={`nav-item ${view === n.id ? 'active' : ''}`}
                   onClick={() => onView(n.id)}
-                  title={collapsed ? TITLES[n.id] : n.hint}
-                  aria-label={TITLES[n.id]}
+                  title={NOTES[n.id]}
+                  aria-current={view === n.id ? 'page' : undefined}
                 >
                   <span className="nav-glyph">{n.glyph}</span>
                   <span className="nav-label">{TITLES[n.id]}</span>
                   {n.id === 'requests' && pending > 0 && (
-                    <span className="tag warn nav-extra" title={admin ? 'Requests waiting for an admin' : 'Your requests waiting for an admin'}>
+                    <span className="tag warn nav-extra" title={pendingHint}>
                       {pending}
                     </span>
                   )}
@@ -130,19 +181,8 @@ export default function Sidebar({
         ))}
       </div>
 
-      <div className="sb-foot">
-        <div className="consumer-box" title={kafka?.error ?? statusError ?? undefined}>
-          <div className="row">
-            <span className={`dot ${tone}`} />
-            <span className="strong">Kafka</span>
-            <span className="v">{status ? (kafka?.reachable ? `${kafka.brokers} brokers` : 'down') : statusError ? 'unreachable' : '…'}</span>
-          </div>
-          <div className="row">
-            <span className="k">{admin ? 'pending' : 'my pending'}</span>
-            <span className="v">{count(status?.pending)}</span>
-          </div>
-        </div>
-        <div className="sb-user" title={collapsed ? `${me.username} (${me.role})` : undefined}>
+      <div className="sb-session">
+        <div className="sb-user">
           <span className="avatar">{me.username.slice(0, 1).toUpperCase()}</span>
           <div className="sb-user-main">
             <div className="sb-user-name">
@@ -152,10 +192,10 @@ export default function Sidebar({
             <div className="sb-user-cap">{admin ? 'Approves requests & catalogue' : 'Raises own requests'}</div>
           </div>
         </div>
-        {collapsed ? <ThemeToggle /> : <ThemeSwitch />}
+        <ThemeSwitch />
         <div className="sb-actions">
           <button className={view === 'account' ? 'active' : ''} onClick={() => onView('account')}>
-            Password
+            Change password
           </button>
           <button className="sb-signout" onClick={onSignOut}>
             Sign out
@@ -163,15 +203,5 @@ export default function Sidebar({
         </div>
       </div>
     </aside>
-  )
-}
-
-function Chevron({ left }: { left: boolean }) {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="4" width="18" height="16" rx="2.5" />
-      <path d="M9 4v16" />
-      <path d={left ? 'M16 10l-2 2 2 2' : 'M13 10l2 2-2 2'} />
-    </svg>
   )
 }

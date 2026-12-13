@@ -6,7 +6,7 @@ import Login from './components/Login'
 import NewRequestView, { type Draft } from './components/NewRequestView'
 import ReportsView from './components/ReportsView'
 import RequestsView from './components/RequestsView'
-import Sidebar, { TITLES, type View } from './components/Sidebar'
+import Sidebar, { NOTES, TITLES, type View } from './components/Sidebar'
 import { AccountView, UsersView } from './components/UsersView'
 import { Toast, type Notify } from './components/ui'
 
@@ -90,28 +90,26 @@ function Console({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     setView('new')
   }
 
+  const kafka = s?.kafka
   return (
     <div className="shell">
-      <Sidebar view={view} onView={setView} status={s} statusError={status.error} me={me} onSignOut={onSignOut} />
+      <Sidebar view={view} onView={setView} pending={s?.pending ?? 0} me={me} onSignOut={onSignOut} />
       <main className="workspace">
+        {/* As in PGaas: where you are and what this page is for, then the action. Kafka is in the status bar. */}
         <header className="topbar">
           <div className="crumbs">
-            <span className="crumb-root">ERS</span>
-            <span className="crumb-sep">/</span>
+            {view !== 'requests' && (
+              <>
+                <button className="crumb-root" onClick={() => setView('requests')} title="Back to the requests">
+                  ERS
+                </button>
+                <span className="crumb-sep">/</span>
+              </>
+            )}
             <h1>{TITLES[view]}</h1>
+            <span className="crumb-note">{NOTES[view]}</span>
           </div>
-          {s && (
-            <span className="pill hide-narrow" title="Kafka bootstrap servers">
-              <b>kafka</b> {s.kafka.bootstrapServers}
-            </span>
-          )}
           <div className="spacer" />
-          {s && (
-            <span className={`badge ${s.kafka.reachable ? 'ok' : 'bad'}`} title={s.kafka.error ?? undefined}>
-              <span className={`dot ${s.kafka.reachable ? 'ok' : 'bad'}`} />
-              {s.kafka.reachable ? `Kafka · ${s.kafka.brokers} brokers` : 'Kafka unreachable'}
-            </span>
-          )}
           {view !== 'new' && (
             <button className="primary" onClick={() => startRequest({})}>
               + New request
@@ -146,6 +144,34 @@ function Console({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
         {view === 'reports' && <ReportsView admin={admin} onOpen={(id) => { setOpenId(id); setView('requests') }} />}
         {view === 'users' && admin && <UsersView me={me} notify={notify} />}
         {view === 'account' && <AccountView me={me} />}
+
+        <footer className="statusbar">
+          {status.error && !s ? (
+            <span className="seg bad-text">
+              <span className="dot bad" /> disconnected: {status.error}
+            </span>
+          ) : kafka ? (
+            <>
+              {kafka.reachable ? (
+                <span className="seg">
+                  <span className="live-dot" /> connected to <b>Kafka</b> · {kafka.brokers} brokers
+                </span>
+              ) : (
+                <span className="seg bad-text" title={kafka.error ?? undefined}>
+                  <span className="dot bad" /> Kafka unreachable
+                </span>
+              )}
+              <span className="seg" title="Kafka bootstrap servers">
+                {kafka.bootstrapServers}
+              </span>
+              <span className="seg" title={admin ? 'Requests waiting for an admin' : 'Your requests waiting for an admin'}>
+                {admin ? 'pending' : 'my pending'} <b className={s.pending ? 'warn-text' : ''}>{s.pending}</b>
+              </span>
+            </>
+          ) : (
+            <span className="seg muted">connecting…</span>
+          )}
+        </footer>
       </main>
       {toast && <Toast message={toast.message} tone={toast.tone} onClose={() => setToast(null)} />}
     </div>
