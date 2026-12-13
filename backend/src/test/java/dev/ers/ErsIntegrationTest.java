@@ -63,8 +63,17 @@ class ErsIntegrationTest {
 
 	/** Client ids of the members of a consumer group, as Kafka tools (Hawkeye) show them. */
 	private List<String> members(String group) throws Exception {
-		var d = kafkaAdmin.describeConsumerGroups(List.of(group)).all().get().get(group);
-		return d.members().stream().map(m -> m.clientId()).toList();
+		try {
+			var d = kafkaAdmin.describeConsumerGroups(List.of(group)).all().get().get(group);
+			return d.members().stream().map(m -> m.clientId()).toList();
+		}
+		catch (java.util.concurrent.ExecutionException e) {
+			// Kafka 4 answers "not found" for a group that has no members and no offsets.
+			if (e.getCause() instanceof org.apache.kafka.common.errors.GroupIdNotFoundException) {
+				return List.of();
+			}
+			throw e;
+		}
 	}
 
 	@Test
@@ -179,5 +188,85 @@ class ErsIntegrationTest {
 		other.login("other", "other-test-password");
 		assertThat(other.get("/api/registrations/" + producerId).status()).isEqualTo(404);
 		assertThat(other.get("/api/registrations").body().size()).isZero();
+	}
+
+	/**
+	 * DIRECT delivery: ERS approves and hands out where to read or write Kafka, but never joins the group or passes the
+	 * events through its API. Progress comes from Kafka's own offsets.
+	 */
+	@Test
+	void directDelivery() throws Exception {
+		var admin = new ApiClient(port, json);
+		assertThat(admin.login("admin", ADMIN_PASSWORD).status()).isEqualTo(200);
+		assertThat(admin.createUser("streamer", "streamer-test-password", "user").status()).isEqualTo(201);
+		var user = new ApiClient(port, json);
+		assertThat(user.login("streamer", "streamer-test-password").status()).isEqualTo(200);
+
+		// The seeded card-swipe-approved event, on its own topic.
+		assertThat(user.get("/api/events/card-swipe-approved").body().get("topic").asString())
+			.isEqualTo("card-swipes-approved");
+
+		var producer = user.post("/api/registrations", Map.of("app", "eds", "event", "card-swipe-approved", "version", 1,
+				"direction", "PRODUCER", "delivery", "DIRECT",
+				"fields", List.of("swipeId", "eventId", "cardLast4", "amount", "currency", "merchant", "swipedAt",
+						"approvedAt"),
+				"purpose", "EDS publishes every swipe it approves"));
+		assertThat(producer.status()).as(String.valueOf(producer.body())).isEqualTo(201);
+		assertThat(producer.body().get("delivery").asString()).isEqualTo("DIRECT");
+		long producerId = producer.body().get("id").asLong();
+		var consumer = user.post("/api/registrations", Map.of("app", "falcon-application", "event", "card-swipe-approved",
+				"version", 1, "direction", "CONSUMER", "delivery", "DIRECT",
+				"fields", List.of("swipeId", "cardLast4", "amount", "currency", "merchant"),
+				"purpose", "Falcon stores approved swipes for its dashboard"));
+		assertThat(consumer.status()).isEqualTo(201);
+		long consumerId = consumer.body().get("id").asLong();
+		String group = "ers.falcon-application." + consumerId;
+
+		assertThat(admin.post("/api/registrations/" + producerId + "/approve", null).status()).isEqualTo(200);
+		assertThat(admin.post("/api/registrations/" + consumerId + "/approve", null).status()).isEqualTo(200);
+		String producerKey = user.post("/api/registrations/" + producerId + "/key", null).body().get("key").asString();
+		String consumerKey = user.post("/api/registrations/" + consumerId + "/key", null).body().get("key").asString();
+
+		// What each key may do, and where.
+		JsonNode p = user.withKey("GET", "/api/v1/registration", producerKey, null).body();
+		assertThat(p.get("delivery").asString()).isEqualTo("DIRECT");
+		assertThat(p.get("status").asString()).isEqualTo("APPROVED");
+		assertThat(p.get("topic").asString()).isEqualTo("card-swipes-approved");
+		assertThat(p.get("bootstrapServers").asString()).isEqualTo(KAFKA.getBootstrapServers());
+		assertThat(p.get("headers").get("ers-producer").asString()).isEqualTo("eds");
+		assertThat(p.get("headers").get("ers-event").asString()).isEqualTo("card-swipe-approved");
+		assertThat(p.get("headers").get("ers-version").asString()).isEqualTo("1");
+		assertThat(p.get("consumerGroup").isNull()).isTrue();
+		JsonNode c = user.withKey("GET", "/api/v1/registration", consumerKey, null).body();
+		assertThat(c.get("consumerGroup").asString()).isEqualTo(group);
+		assertThat(c.get("fields").size()).isEqualTo(5);
+		assertThat(user.get("/api/registrations/" + consumerId).body().get("lastUsedAt").isNull()).isFalse();
+
+		// The events never pass through ERS's API.
+		assertThat(user.withKey("GET", "/api/v1/events?waitMs=0", consumerKey, null).status()).isEqualTo(409);
+		assertThat(user.withKey("POST", "/api/v1/events", producerKey, Map.of("swipeId", "1")).status()).isEqualTo(409);
+
+		// ERS keeps out of the group: the application is its only member.
+		Thread.sleep(2000);
+		assertThat(members(group)).isEmpty();
+
+		// Lag from Kafka: three records, the group committed two.
+		for (int i = 0; i < 3; i++) {
+			kafka.send("card-swipes-approved", 0, "k" + i, "{\"swipeId\":\"" + i + "\"}").get();
+		}
+		JsonNode before = user.get("/api/registrations/" + consumerId + "/group").body();
+		assertThat(before.get("end").asLong()).isEqualTo(3);
+		assertThat(before.get("lag").asLong()).isEqualTo(3);
+		kafkaAdmin.alterConsumerGroupOffsets(group, Map.of(new org.apache.kafka.common.TopicPartition(
+				"card-swipes-approved", 0), new org.apache.kafka.clients.consumer.OffsetAndMetadata(2))).all().get();
+		JsonNode after = user.get("/api/registrations/" + consumerId + "/group").body();
+		assertThat(after.get("committed").asLong()).isEqualTo(2);
+		assertThat(after.get("lag").asLong()).isEqualTo(1);
+		assertThat(after.get("members").asInt()).isZero();
+
+		// Revoked: the application's next check gets 401 and must stop.
+		assertThat(admin.post("/api/registrations/" + consumerId + "/revoke", Map.of("note", "test over")).status())
+			.isEqualTo(200);
+		assertThat(user.withKey("GET", "/api/v1/registration", consumerKey, null).status()).isEqualTo(401);
 	}
 }

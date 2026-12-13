@@ -13,14 +13,26 @@ publish, or a producer key used to read, gets `403`.
 
 ### `GET /api/v1/registration`
 
-What this key may do.
+What this key may do, and for a `DIRECT` registration where to do it.
 
 ```json
 {"registration": 1, "app": "fraud-service", "event": "card-swipe", "topic": "card-swipes", "version": 2,
- "direction": "CONSUMER", "fields": [{"name": "cardNumber", "type": "STRING", "required": true, "sensitive": true, "description": "…"}, …]}
+ "direction": "CONSUMER", "delivery": "ERS", "status": "APPROVED",
+ "fields": [{"name": "cardNumber", "type": "STRING", "required": true, "sensitive": true, "description": "…"}, …],
+ "bootstrapServers": null, "consumerGroup": null, "headers": {}}
 ```
 
+A `DIRECT` registration (see [Kafka direct](concepts.md#kafka-direct)) also gets:
+- **`bootstrapServers`**: the Kafka ERS uses.
+- **`consumerGroup`** (consumers): the group to read in, `<prefix>.<app>.<id>`. ERS never joins it.
+- **`headers`** (producers): set these on every record, e.g. `{"ers-event": "card-swipe-approved", "ers-version": "1", "ers-producer": "eds"}`.
+
+A `DIRECT` application calls this at start-up and every minute or so (ERS shows it as the last check-in). `401`
+means the registration was revoked or the key replaced: stop reading or writing.
+
 ### `GET /api/v1/events?max=50&waitMs=1000` (consumers)
+
+Not for `DIRECT` registrations: they get `409` and read Kafka themselves. The same goes for `POST`.
 
 The next events after the last call, up to `max` (at most `ERS_CONSUME_MAX`), from the registration's live
 consumer. If none are there yet, it waits up to `waitMs` (at most `ERS_CONSUME_MAX_WAIT_MS`). What it returns is

@@ -93,6 +93,23 @@ request to see what they are approving.
 Accepted events go to the topic with these headers: `ers-event`, `ers-version` and `ers-producer` (the
 application). The request page can publish a test event.
 
+## Kafka direct
+
+A registration says how its events move:
+
+| Delivery | Consumers | Producers |
+|:--|:--|:--|
+| **ERS** (default) | `GET /api/v1/events`: ERS reads in the group and hands out only the registered fields | `POST /api/v1/events`: ERS checks each event and writes it |
+| **DIRECT** | read the topic with their own Kafka client, in the group ERS names, and keep only the registered fields | write the topic with their own Kafka client, with the ERS headers, and check each event against the fields |
+
+DIRECT is for volume: no HTTP call per event. ERS stays where access is asked for, approved and revoked. The
+application reads `GET /api/v1/registration` at start-up and every minute or so, and stops on `401`. ERS does not
+start a live consumer for a DIRECT registration (it would share the group and take partitions); it shows the group's
+members and lag from Kafka instead.
+
+Kafka does not yet enforce this: approval is honoured by the applications, not by broker ACLs, and a DIRECT
+consumer drops the fields it was not approved for itself.
+
 ## Report
 
 **Request report** covers your own requests, or every request for an admin:

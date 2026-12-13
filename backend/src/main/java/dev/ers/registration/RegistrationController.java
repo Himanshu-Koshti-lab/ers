@@ -25,7 +25,7 @@ import tools.jackson.databind.JsonNode;
 @RestController
 class RegistrationController {
 
-	record NewRequest(String app, String event, Integer version, Direction direction, List<String> fields,
+	record NewRequest(String app, String event, Integer version, Direction direction, Delivery delivery, List<String> fields,
 			String purpose) {
 	}
 
@@ -38,11 +38,13 @@ class RegistrationController {
 	private final RegistrationService registrations;
 	private final EventGateway gateway;
 	private final LiveConsumers live;
+	private final GroupLag lag;
 
-	RegistrationController(RegistrationService registrations, EventGateway gateway, LiveConsumers live) {
+	RegistrationController(RegistrationService registrations, EventGateway gateway, LiveConsumers live, GroupLag lag) {
 		this.registrations = registrations;
 		this.gateway = gateway;
 		this.live = live;
+		this.lag = lag;
 	}
 
 	@GetMapping("/api/registrations")
@@ -58,7 +60,7 @@ class RegistrationController {
 	@PostMapping("/api/registrations")
 	@ResponseStatus(HttpStatus.CREATED)
 	RegistrationService.View request(@RequestBody NewRequest body, Authentication auth) {
-		return registrations.request(Caller.of(auth), body.app(), body.event(), body.version(), body.direction(),
+		return registrations.request(Caller.of(auth), body.app(), body.event(), body.version(), body.direction(), body.delivery(),
 				body.fields(), body.purpose());
 	}
 
@@ -94,6 +96,19 @@ class RegistrationController {
 	ResponseEntity<LiveConsumers.Status> consumer(@PathVariable long id, Authentication auth) {
 		registrations.get(Caller.of(auth), id);
 		return live.status(id).map(ResponseEntity::ok).orElse(ResponseEntity.noContent().build());
+	}
+
+	/**
+	 * A consumer registration's group as Kafka sees it: state, members, committed offsets and lag. For DIRECT consumers
+	 * this is the only view ERS has of their progress.
+	 */
+	@GetMapping("/api/registrations/{id}/group")
+	ResponseEntity<GroupLag.Status> group(@PathVariable long id, Authentication auth) {
+		var v = registrations.get(Caller.of(auth), id);
+		if (v.consumerGroup() == null || v.status() != Status.APPROVED) {
+			return ResponseEntity.noContent().build();
+		}
+		return ResponseEntity.ok(lag.of(v.consumerGroup(), v.topic()));
 	}
 
 	/** The key is in this response only: never cached, never shown again. */

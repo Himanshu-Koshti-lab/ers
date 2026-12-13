@@ -1,4 +1,6 @@
 export type Direction = 'PRODUCER' | 'CONSUMER'
+/** ERS: events go through ERS's API. DIRECT: the application reads or writes Kafka itself; ERS only grants access. */
+export type Delivery = 'ERS' | 'DIRECT'
 export type Status = 'PENDING' | 'APPROVED' | 'REJECTED' | 'REVOKED' | 'CANCELLED'
 export const STATUSES: Status[] = ['PENDING', 'APPROVED', 'REJECTED', 'REVOKED', 'CANCELLED']
 export type FieldType = 'STRING' | 'NUMBER' | 'INTEGER' | 'BOOLEAN' | 'TIMESTAMP' | 'OBJECT'
@@ -48,6 +50,7 @@ export interface Registration {
   topic: string
   version: number
   direction: Direction
+  delivery: Delivery
   fields: FieldSpec[]
   sensitive: string[]
   purpose: string
@@ -158,11 +161,24 @@ export interface LiveConsumer {
   since: string
 }
 
+/** A consumer group as Kafka sees it: the only view ERS has of a DIRECT consumer's progress. */
+export interface GroupStatus {
+  group: string
+  topic: string
+  state: string | null
+  members: number
+  committed: number
+  end: number
+  lag: number
+  error: string | null
+}
+
 export interface NewRequest {
   app: string
   event: string
   version: number
   direction: Direction
+  delivery: Delivery
   fields: string[]
   purpose: string
 }
@@ -304,6 +320,7 @@ export const api = {
   cancel: (id: number) => request<Registration>('POST', `/api/registrations/${id}/cancel`),
   /** null when the registration has no live consumer (not an approved consumer registration). */
   liveConsumer: (id: number) => get<LiveConsumer | null>(`/api/registrations/${id}/consumer`),
+  groupStatus: (id: number) => get<GroupStatus | null>(`/api/registrations/${id}/group`),
   issueKey: (id: number) => request<IssuedKey>('POST', `/api/registrations/${id}/key`),
   preview: (id: number, limit = 10) => get<Preview>(`/api/registrations/${id}/preview?limit=${limit}`),
   testEvent: (id: number, event: unknown) =>

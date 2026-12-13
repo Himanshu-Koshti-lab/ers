@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { api, type Direction } from '../api'
+import { api, type Delivery, type Direction } from '../api'
 import { errorText, pretty } from '../format'
 import { usePoll } from '../hooks'
 import { skeleton } from './RequestsView'
@@ -19,6 +19,7 @@ export default function NewRequestView({ initial, notify, onCreated }: { initial
   const events = usePoll(api.events, [])
   const [app, setApp] = useState('')
   const [direction, setDirection] = useState<Direction>(initial.direction ?? 'CONSUMER')
+  const [delivery, setDelivery] = useState<Delivery>('ERS')
   const [eventName, setEventName] = useState(initial.event ?? '')
   const [version, setVersion] = useState<number | null>(initial.version ?? null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -58,7 +59,7 @@ export default function NewRequestView({ initial, notify, onCreated }: { initial
     setBusy(true)
     setError(null)
     try {
-      const r = await api.request({ app: app.trim(), event: event.name, version: chosen.version, direction, fields: selected.map((f) => f.name), purpose })
+      const r = await api.request({ app: app.trim(), event: event.name, version: chosen.version, direction, delivery, fields: selected.map((f) => f.name), purpose })
       notify(`Request #${r.id} sent: an admin will approve or reject it`)
       onCreated(r.id)
     } catch (err) {
@@ -94,11 +95,26 @@ export default function NewRequestView({ initial, notify, onCreated }: { initial
                   </button>
                 </div>
               </div>
+              <div className="field">
+                <span>Through</span>
+                <div className="segmented">
+                  <button type="button" className={delivery === 'ERS' ? 'active' : ''} onClick={() => setDelivery('ERS')}>
+                    ERS API
+                  </button>
+                  <button type="button" className={delivery === 'DIRECT' ? 'active' : ''} onClick={() => setDelivery('DIRECT')}>
+                    Kafka direct
+                  </button>
+                </div>
+              </div>
             </div>
             <p className="muted small dir-help">
-              {direction === 'CONSUMER'
-                ? 'Consumer: reads the event through ERS and gets only the fields picked below.'
-                : 'Producer: writes the event through ERS; every event is checked against the fields picked below. Required fields are always included.'}
+              {delivery === 'DIRECT'
+                ? direction === 'CONSUMER'
+                  ? 'Consumer, Kafka direct: once approved, the application reads the topic itself in the consumer group ERS gives it, and keeps only the fields picked below. No ERS call per event.'
+                  : 'Producer, Kafka direct: once approved, the application writes the topic itself with the ERS headers, and checks every event against the fields picked below. Required fields are always included.'
+                : direction === 'CONSUMER'
+                  ? 'Consumer: reads the event through ERS and gets only the fields picked below.'
+                  : 'Producer: writes the event through ERS; every event is checked against the fields picked below. Required fields are always included.'}
             </p>
 
             <div className="field-row">

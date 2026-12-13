@@ -32,6 +32,11 @@ public class Topics {
 			.replaceAll("[\\[\\]]", "");
 	}
 
+	/** The Kafka address ERS uses: what a DIRECT registration connects to. */
+	public String bootstrapServers() {
+		return bootstrap;
+	}
+
 	/** Creates the topic when it does not exist (replication capped at the number of brokers); else leaves it alone. */
 	public void ensure(String topic) {
 		try {

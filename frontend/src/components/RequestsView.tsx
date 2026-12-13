@@ -90,6 +90,7 @@ export default function RequestsView({
                     <td>
                       <span className={`dir ${r.direction.toLowerCase()}`}>
                         {DIRECTION_GLYPH[r.direction]} {DIRECTION_LABEL[r.direction]}
+                        {r.delivery === 'DIRECT' && <span className="tag" title="Reads or writes Kafka itself">direct</span>}
                       </span>
                     </td>
                     <td className="mono-num">
@@ -285,6 +286,12 @@ function RequestDetail({
                 <span className="v">{reg.decisionNote}</span>
               </>
             )}
+            <span className="k">delivery</span>
+            <span className="v">
+              {reg.delivery === 'DIRECT'
+                ? `Kafka direct: the application ${consumer ? 'reads' : 'writes'} ${reg.topic} itself; ERS grants access but is not on the path of each event`
+                : `through ERS's API: ERS ${consumer ? 'reads' : 'writes'} Kafka for the application`}
+            </span>
             {reg.consumerGroup && (
               <>
                 <span className="k">consumer group</span>
@@ -293,17 +300,28 @@ function RequestDetail({
                 </span>
               </>
             )}
-            {consumer && reg.status === 'APPROVED' && <LiveRow id={reg.id} />}
+            {consumer && reg.status === 'APPROVED' && (reg.delivery === 'DIRECT' ? <GroupRow id={reg.id} /> : <LiveRow id={reg.id} />)}
             {reg.status === 'APPROVED' && (
               <>
                 <span className="k">access key</span>
                 <span className="v">{reg.keyPrefix && reg.keyIssuedAt ? <><code>{reg.keyPrefix}…</code> issued {ago(reg.keyIssuedAt)}</> : 'not issued yet'}</span>
               </>
             )}
-            <span className="k">{consumer ? 'delivered' : 'published'}</span>
-            <span className="v">
-              {count(consumer ? reg.delivered : reg.published)} events{reg.lastUsedAt && `, last ${ago(reg.lastUsedAt)}`}
-            </span>
+            {reg.delivery === 'ERS' ? (
+              <>
+                <span className="k">{consumer ? 'delivered' : 'published'}</span>
+                <span className="v">
+                  {count(consumer ? reg.delivered : reg.published)} events{reg.lastUsedAt && `, last ${ago(reg.lastUsedAt)}`}
+                </span>
+              </>
+            ) : (
+              reg.lastUsedAt && (
+                <>
+                  <span className="k">last check-in</span>
+                  <span className="v">{ago(reg.lastUsedAt)}</span>
+                </>
+              )
+            )}
           </div>
         </div>
 
@@ -375,6 +393,30 @@ function LiveRow({ id }: { id: number }) {
             {c.error && <span className="bad-text"> · {c.error}</span>}
           </>
         )}
+      </span>
+    </>
+  )
+}
+
+/** A DIRECT consumer's group as Kafka sees it: ERS does not hand out its records, so this is how far it got. */
+function GroupRow({ id }: { id: number }) {
+  const g = usePoll(() => api.groupStatus(id), [id], 3000)
+  const s = g.data
+  const tone = !s || s.error ? 'bad' : s.members > 0 ? 'ok' : 'warn'
+  return (
+    <>
+      <span className="k">kafka group</span>
+      <span className="v" title={s?.error ?? undefined}>
+        <span className={`badge ${tone}`}>
+          <span className={`dot ${tone}`} />
+          {!s ? (g.loading ? '…' : 'unknown') : s.error ? 'unreachable' : s.members > 0 ? `${s.members} member${s.members === 1 ? '' : 's'}` : 'no members'}
+        </span>{' '}
+        {s && !s.error && (
+          <>
+            lag <b>{count(s.lag)}</b> · {count(s.committed)} of {count(s.end)} read
+          </>
+        )}
+        {s?.error && <span className="bad-text"> {s.error}</span>}
       </span>
     </>
   )
@@ -518,7 +560,11 @@ function Usage({ reg, keyText }: { reg: Registration; keyText: string | null }) 
   const base = window.location.origin
   const k = keyText ?? '$ERS_KEY'
   const cmd =
-    reg.direction === 'CONSUMER'
+    reg.delivery === 'DIRECT'
+      ? `# where to ${reg.direction === 'CONSUMER' ? 'read' : 'write'} Kafka: bootstrapServers, topic, ${reg.direction === 'CONSUMER' ? 'consumerGroup, fields' : 'headers, fields'}
+# call it at start-up and every minute or so: a 401 means access was revoked, so stop
+curl -s -H "Authorization: Bearer ${k}" ${base}/api/v1/registration`
+      : reg.direction === 'CONSUMER'
       ? `# the next events, only your fields; ERS remembers where you stopped
 curl -s -H "Authorization: Bearer ${k}" \\
   "${base}/api/v1/events?max=50&waitMs=2000"`
