@@ -74,7 +74,7 @@ spec:
             capabilities: {drop: [ALL]}
       containers:
         - name: ers
-          image: ers:1.1.0                   # the release version: bumped with backend/pom.xml
+          image: ers:2.0.0                   # the release version: bumped with backend/pom.xml
           imagePullPolicy: IfNotPresent      # loaded into kind by `make deploy`, not pulled from a registry
           ports:
             - name: http
