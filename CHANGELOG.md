@@ -1,6 +1,12 @@
 # Changelog
 
-## [Unreleased]
+## [2.0.0] - 2026-12-13
+
+Major release: ERS becomes the access control for applications that use Kafka directly. It grants, checks and revokes, but is no longer on the path of every event.
+
+### Breaking
+- `GET` and `POST /api/v1/events` answer `409` for a registration with delivery `DIRECT`; such applications read or
+  write Kafka with the details from `GET /api/v1/registration`. Registrations from before stay `ERS` and work as before.
 
 ### Added
 - **Kafka direct delivery.** A registration can now be `DIRECT`: the application reads or writes the topic with its
