@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## [1.1.0] - 2026-12-13
+
+New look, the same as PGaas: top bar with title and description, status bar for Kafka, collapsible sidebar rail.
 
 ### Changed
 - **Layout as in PGaas:** the top bar shows the page title with a one-line description (and an `ERS /` crumb back to
