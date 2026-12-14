@@ -20,6 +20,8 @@ Once an admin approves, the requester issues an **access key**. With that key th
 | **Preview, as the application gets it** | **Request report** |
 | ![Preview](docs/screenshots/preview.png) | ![Report](docs/screenshots/report.png) |
 
+See all 10 screenshots on one page: [docs/screenshots.md](docs/screenshots.md).
+
 ## Run it
 
 ```bash
