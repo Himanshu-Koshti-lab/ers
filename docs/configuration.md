@@ -39,6 +39,11 @@ Flyway creates the schema (`db/migration`), with its history in `ers_schema_hist
 | `ERS_SESSION_IDLE_MINUTES` | `60` | |
 | `ERS_SESSION_MAX_HOURS` | `12` | |
 | `ERS_SECURE_COOKIE` | `false` | Turn on behind HTTPS |
+| `ERS_HEIMDALL_CLIENT_SECRET` | empty (off) | ERS's client secret at Heimdall. Set = **Sign in with Heimdall** next to passwords ([security.md](security.md#sign-in-with-heimdall)). In kind from the optional Secret `ers-heimdall` (`make heimdall-secret`) |
+| `ERS_HEIMDALL_CLIENT_ID` | `ers` | ERS's client id at Heimdall |
+| `HEIMDALL_ISSUER` | `http://localhost:8196` | Heimdall's address as browsers see it, and the `iss` of its tokens |
+| `HEIMDALL_URL` | the issuer | where ERS itself reaches Heimdall for tokens and keys (kind: `http://heimdall.infra-dev.svc.cluster.local:8096`) |
+| `ERS_HEIMDALL_ADMINS` / `ERS_HEIMDALL_USERS` | empty | Heimdall account ids (`sub`), comma-separated, that sign in as admin / user. Other accounts are refused |
 | `ERS_DEV_LOGIN` | `false` | **Development only.** The sign-in page lists the seeded logins with their passwords. On in `make backend`, docker compose and the dev overlay. |
 
 ## Server

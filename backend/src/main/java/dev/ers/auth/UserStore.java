@@ -23,7 +23,8 @@ public class UserStore {
 	static final Duration LOCK = Duration.ofMinutes(15);
 	private static final Pattern USERNAME = Pattern.compile("[a-z][a-z0-9._-]{2,31}");
 
-	public record User(String username, Role role, Instant createdAt, boolean locked) {
+	/** {@code heimdall}: signs in with Heimdall, has no password, and gets its role from the Heimdall lists. */
+	public record User(String username, Role role, Instant createdAt, boolean locked, boolean heimdall) {
 	}
 
 	private final AppUserRepository users;
@@ -52,6 +53,11 @@ public class UserStore {
 			return Optional.empty();
 		}
 		AppUser u = found.get();
+		if (u.isHeimdall()) {
+			// No password: Heimdall accounts sign in with Heimdall. Not a failure to count.
+			encoder.matches(password, dummyHash);
+			return Optional.empty();
+		}
 		Instant now = clock.instant();
 		boolean ok = encoder.matches(password, u.getPasswordHash());
 		if (u.lockedAt(now)) {
@@ -73,7 +79,49 @@ public class UserStore {
 		if (username == null || password == null || password.isEmpty() || !fits(password)) {
 			return false;
 		}
-		return users.findById(username).map(u -> encoder.matches(password, u.getPasswordHash())).orElse(false);
+		return users.findById(username)
+			.filter(u -> !u.isHeimdall())
+			.map(u -> encoder.matches(password, u.getPasswordHash()))
+			.orElse(false);
+	}
+
+	@Transactional(readOnly = true)
+	public boolean isHeimdall(String username) {
+		return users.findById(username).map(AppUser::isHeimdall).orElse(false);
+	}
+
+	/**
+	 * The login of a Heimdall account that is on the admin or user list, with that role (set again at every
+	 * sign-in, so a change of list takes effect at the next one). Created at its first sign-in, named after its email
+	 * (else its Heimdall username, else its id). Refused when a password login already has that name.
+	 */
+	@Transactional
+	public synchronized String heimdallSignIn(String sub, String email, String preferredUsername, Role role) {
+		var existing = users.findByHeimdallSub(sub);
+		if (existing.isPresent()) {
+			existing.get().setRole(role);
+			existing.get().setFailures(0, null);
+			return existing.get().getUsername();
+		}
+		String name = (email != null && !email.isBlank() ? email : preferredUsername != null && !preferredUsername.isBlank()
+				? preferredUsername : sub).trim().toLowerCase(java.util.Locale.ROOT);
+		if (name.length() > 254) {
+			name = sub;
+		}
+		if (users.existsById(name)) {
+			throw HttpProblem.conflict("A password login named " + name + " already exists");
+		}
+		users.save(AppUser.heimdall(name, sub, role, clock.instant()));
+		return name;
+	}
+
+	/** A Heimdall account that is no longer on the lists: its login and sessions go, if it had one. */
+	@Transactional
+	public synchronized void forgetHeimdall(String sub) {
+		users.findByHeimdallSub(sub).ifPresent(u -> {
+			sessions.deleteByUsername(u.getUsername());
+			users.delete(u);
+		});
 	}
 
 	@Transactional(readOnly = true)
@@ -115,6 +163,9 @@ public class UserStore {
 	public void setPassword(String username, String password) {
 		checkPassword(password);
 		AppUser u = users.findById(username).orElseThrow(() -> HttpProblem.notFound("No such user"));
+		if (u.isHeimdall()) {
+			throw HttpProblem.badRequest(username + " signs in with Heimdall: the password is set there");
+		}
 		u.setPasswordHash(encoder.encode(password));
 		u.setFailures(0, null);
 		sessions.deleteByUsername(username);
@@ -126,6 +177,10 @@ public class UserStore {
 			throw HttpProblem.badRequest("Role must be user or admin");
 		}
 		AppUser u = users.findById(username).orElseThrow(() -> HttpProblem.notFound("No such user"));
+		if (u.isHeimdall()) {
+			throw HttpProblem.badRequest(username
+					+ " signs in with Heimdall: its role comes from ERS_HEIMDALL_ADMINS / ERS_HEIMDALL_USERS");
+		}
 		if (role == Role.user && u.getRole() == Role.admin) {
 			keepAnAdmin();
 		}
@@ -149,7 +204,7 @@ public class UserStore {
 	}
 
 	private static User view(AppUser u, Instant now) {
-		return new User(u.getUsername(), u.getRole(), u.getCreatedAt(), u.lockedAt(now));
+		return new User(u.getUsername(), u.getRole(), u.getCreatedAt(), u.lockedAt(now), u.isHeimdall());
 	}
 
 	static void checkUsername(String username) {

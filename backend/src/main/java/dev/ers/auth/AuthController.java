@@ -32,7 +32,12 @@ class AuthController {
 	record Credentials(String username, String credential, String password) {
 	}
 
-	record Me(String username, Role role) {
+	/** {@code provider}: password, or heimdall (no password to change here). */
+	record Me(String username, Role role, String provider) {
+	}
+
+	/** What the login page offers besides the password form. */
+	record Options(boolean heimdall) {
 	}
 
 	record PasswordChange(String current, String next, String currentPassword, String newPassword) {
@@ -54,12 +59,20 @@ class AuthController {
 	private final SessionStore sessions;
 	private final LoginCrypto crypto;
 	private final ErsProperties.Auth config;
+	private final HeimdallProperties heimdall;
 
-	AuthController(UserStore users, SessionStore sessions, LoginCrypto crypto, ErsProperties props) {
+	AuthController(UserStore users, SessionStore sessions, LoginCrypto crypto, ErsProperties props,
+			HeimdallProperties heimdall) {
 		this.users = users;
 		this.sessions = sessions;
 		this.crypto = crypto;
 		this.config = props.auth();
+		this.heimdall = heimdall;
+	}
+
+	@GetMapping("/api/auth/options")
+	ResponseEntity<Options> options() {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Options(heimdall.enabled()));
 	}
 
 	/**
@@ -105,7 +118,7 @@ class AuthController {
 		return ResponseEntity.ok()
 			.header(HttpHeaders.SET_COOKIE, cookie(token, sessions.maxAge(), request).toString())
 			.cacheControl(CacheControl.noStore())
-			.body(new Me(user.username(), user.role()));
+			.body(new Me(user.username(), user.role(), "password"));
 	}
 
 	@PostMapping("/api/auth/logout")
@@ -122,13 +135,19 @@ class AuthController {
 	@GetMapping("/api/auth/me")
 	ResponseEntity<Me> me(Authentication auth) {
 		boolean admin = auth.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
-		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Me(auth.getName(), admin ? Role.admin : Role.user));
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore())
+			.body(new Me(auth.getName(), admin ? Role.admin : Role.user,
+					users.isHeimdall(auth.getName()) ? "heimdall" : "password"));
 	}
 
 	/** Changes your own password and signs you out on every other device. */
 	@PostMapping("/api/auth/password")
 	ResponseEntity<Void> changePassword(@RequestBody PasswordChange change, Authentication auth, HttpServletRequest request) {
 		refusePlainText(change.currentPassword(), change.newPassword());
+		if (users.isHeimdall(auth.getName())) {
+			throw HttpProblem.badRequest("Your password is managed by Heimdall: change it there");
+		}
 		var passwords = crypto.open(change.current(), change.next());
 		if (users.verify(auth.getName(), passwords.get(0)).isEmpty()) {
 			throw HttpProblem.forbidden("Current password is wrong");

@@ -1,6 +1,13 @@
 server:
   port: ${PORT:8098}
   shutdown: graceful
+  # Spring's HTTP session only holds a Heimdall sign-in in progress (ERS sessions are ERS_SESSION). Its own name, so
+  # it does not clash with the other apps on localhost (cookies ignore ports).
+  servlet:
+    session:
+      cookie:
+        name: ERS_OIDC
+        same-site: lax
 
 spring:
   application:
@@ -73,6 +80,15 @@ ers:
     # DEVELOPMENT ONLY: the login page lists the seeded admin and user with their passwords (while those still
     # match) for one-click sign-in. `make backend`, docker compose and the dev overlay turn it on.
     dev-login: ${ERS_DEV_LOGIN:false}
+  # Sign in with Heimdall (OpenID Connect), next to the password login: on when the client secret is set. Roles by
+  # Heimdall account id (sub), comma-separated; accounts on neither list are refused. See docs/configuration.md.
+  heimdall:
+    issuer: ${HEIMDALL_ISSUER:http://localhost:8196}
+    url: ${HEIMDALL_URL:}
+    client-id: ${ERS_HEIMDALL_CLIENT_ID:ers}
+    client-secret: ${ERS_HEIMDALL_CLIENT_SECRET:}
+    admins: ${ERS_HEIMDALL_ADMINS:}
+    users: ${ERS_HEIMDALL_USERS:}
 
 logging:
   level:

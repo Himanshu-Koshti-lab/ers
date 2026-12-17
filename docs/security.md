@@ -20,6 +20,28 @@ A user asking for someone else's registration gets `404`, so ERS does not even r
 requester can issue a registration's key, not even an admin: the person who answers for the application holds
 its key.
 
+## Sign in with Heimdall
+
+With `ERS_HEIMDALL_CLIENT_SECRET` set, the sign-in page also offers **Sign in with Heimdall** (OpenID Connect,
+authorization code with PKCE, via Spring Security `oauth2Login`; Spring checks the ID token's RS256 signature, issuer,
+audience, nonce and expiry). Passwords keep working.
+
+- The role comes from the Heimdall account id (`sub`): `ERS_HEIMDALL_ADMINS` → admin, `ERS_HEIMDALL_USERS` → user.
+  Any other account is refused, and the sign-in page shows its id for an admin to add. Taking an id off the lists
+  removes its login at its next attempt; until then its sessions run out as usual.
+- The first sign-in creates a login named after the account's email, marked as a Heimdall login (`heimdall_sub`), with
+  no password (`password_hash` is `!`, which no bcrypt check matches). Its role is set again from the lists at every
+  sign-in, so the Users page shows it with a *Heimdall* tag and no role or password controls. If a password login
+  already has that name, the Heimdall sign-in is refused.
+- After the sign-in the user gets an ordinary `ERS_SESSION` (SameSite=Lax for this one, since it is set at the end of a
+  navigation that started at Heimdall). Spring's HTTP session (`ERS_OIDC`) only holds the sign-in while the browser
+  is at Heimdall and is dropped afterwards.
+- Sign out ends only the ERS session; Heimdall asks "Continue as …?" next time.
+
+Setup: register a confidential app `ers` at Heimdall (My apps) with the redirect URIs
+`http://localhost:8198/login/oauth2/code/heimdall` (kind), `http://localhost:8098/...` and `http://localhost:5176/...`
+(local), then `make heimdall-secret`.
+
 ## Applications: access keys
 
 - **Format:** `ers_` + 32 random bytes (base64url).
