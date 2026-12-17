@@ -250,6 +250,8 @@ export type Role = 'user' | 'admin'
 export interface Me {
   username: string
   role: Role
+  /** How this login signs in: a password, or "Sign in with Heimdall" (no password to change here). */
+  provider: 'password' | 'heimdall'
 }
 
 export interface User {
@@ -257,6 +259,8 @@ export interface User {
   role: Role
   createdAt: string
   locked: boolean
+  /** Signs in with Heimdall: no password, and the role comes from the server's Heimdall lists. */
+  heimdall: boolean
 }
 
 /** Development only (ERS_DEV_LOGIN): logins offered on the sign-in page. */
@@ -266,7 +270,12 @@ export interface DevAccount {
   password: string
 }
 
+/** Starts "Sign in with Heimdall" (a full-page redirect, handled by the server). */
+export const HEIMDALL_SIGN_IN_URL = '/oauth2/authorization/heimdall'
+
 export const auth = {
+  /** What the login page offers besides passwords. */
+  options: () => request<{ heimdall: boolean }>('GET', '/api/auth/options').catch(() => ({ heimdall: false })),
   me: () => request<Me>('GET', '/api/auth/me'),
   login: async (username: string, password: string) => {
     const encrypt = await challenge()

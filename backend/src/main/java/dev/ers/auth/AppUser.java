@@ -15,7 +15,7 @@ import jakarta.persistence.Table;
 public class AppUser {
 
 	@Id
-	@Column(length = 32)
+	@Column(length = 254)
 	private String username;
 
 	@Column(name = "password_hash", nullable = false, length = 72)
@@ -34,6 +34,10 @@ public class AppUser {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
+	/** The Heimdall account id for a "Sign in with Heimdall" login (no password); null for a password login. */
+	@Column(name = "heimdall_sub", length = 64, unique = true)
+	private String heimdallSub;
+
 	protected AppUser() {
 	}
 
@@ -42,6 +46,21 @@ public class AppUser {
 		this.passwordHash = passwordHash;
 		this.role = role;
 		this.createdAt = now;
+	}
+
+	/** A login for a Heimdall account: no password ("!" never matches a bcrypt check). */
+	static AppUser heimdall(String username, String sub, Role role, Instant now) {
+		AppUser u = new AppUser(username, "!", role, now);
+		u.heimdallSub = sub;
+		return u;
+	}
+
+	public String getHeimdallSub() {
+		return heimdallSub;
+	}
+
+	public boolean isHeimdall() {
+		return heimdallSub != null;
 	}
 
 	public String getUsername() {

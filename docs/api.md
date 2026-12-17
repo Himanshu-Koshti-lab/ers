@@ -92,6 +92,8 @@ Changes need the CSRF header (`X-XSRF-TOKEN`, the value of the `XSRF-TOKEN` cook
 | `GET /api/reports/summary?days=30` | anyone | The request report (own or all) |
 | `GET /api/reports/requests.csv` | anyone | Every request (own or all) as CSV |
 | `/api/auth/*`, `/api/users/*` | | Sign-in and logins, as in EDS and PGaas |
+| `GET /api/auth/options` | public | `{heimdall}`: whether "Sign in with Heimdall" is on |
+| `GET /oauth2/authorization/heimdall` | public | Starts Sign in with Heimdall (redirect); back on `/`, or `/?signin=not-allowed&sub=…`, `name-taken`, `cancelled`, `failed`. `GET /api/auth/me` says `provider`: `password` or `heimdall` |
 
 Errors are `{"message": "…"}` with a status that fits: 400 for bad input, 404 for unknown (and for someone else's
 registration), 409 for a state that does not allow it, 503 when Kafka does not answer.

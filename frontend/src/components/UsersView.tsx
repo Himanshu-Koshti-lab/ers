@@ -57,9 +57,14 @@ export function UsersView({ me, notify }: { me: Me; notify: Notify }) {
                     </span>
                     <b>{u.username}</b>
                     {u.username === me.username && <span className="faint"> (you)</span>}
+                    {u.heimdall && (
+                      <span className="tag" title="Signs in with Heimdall: no password here, role from the Heimdall lists">
+                        Heimdall
+                      </span>
+                    )}
                   </td>
                   <td>
-                    <select className="status-select" value={u.role} disabled={pending} aria-label={`Role of ${u.username}`} onChange={(e) => setRole(u.username, e.target.value as Role)}>
+                    <select className="status-select" value={u.role} disabled={pending || u.heimdall} title={u.heimdall ? 'Set by the server\'s Heimdall admin and viewer lists' : undefined} aria-label={`Role of ${u.username}`} onChange={(e) => setRole(u.username, e.target.value as Role)}>
                       <option value="user">user</option>
                       <option value="admin">admin</option>
                     </select>
@@ -67,9 +72,11 @@ export function UsersView({ me, notify }: { me: Me; notify: Notify }) {
                   <td>{u.locked ? <span className="badge bad">locked</span> : <span className="badge ok">active</span>}</td>
                   <td className="when">{time(u.createdAt)}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <button className="tiny" onClick={() => setResetting(u.username)}>
-                      Reset password
-                    </button>{' '}
+                    {!u.heimdall && (
+                      <button className="tiny" onClick={() => setResetting(u.username)}>
+                        Reset password
+                      </button>
+                    )}{' '}
                     {u.username !== me.username && (
                       <button className="tiny danger" onClick={() => setRemoving(u.username)}>
                         Delete
@@ -243,6 +250,24 @@ export function AccountView({ me }: { me: Me }) {
       setPending(false)
     }
   }
+
+  if (me.provider === 'heimdall')
+    return (
+      <div className="page">
+        <div className="card" style={{ maxWidth: 520 }}>
+          <div className="card-head">
+            <span className="card-title">Your account</span>
+            <span className="card-sub">
+              signed in as <b>{me.username}</b> ({me.role})
+            </span>
+          </div>
+          <p className="muted" style={{ padding: '0 16px 16px', margin: 0 }}>
+            You sign in with Heimdall, so there is no ERS password: change your password at Heimdall. Your role comes
+            from the Heimdall lists on the ERS server.
+          </p>
+        </div>
+      </div>
+    )
 
   return (
     <div className="page">
