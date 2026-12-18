@@ -3,6 +3,7 @@ import { api, auth, SIGNED_OUT, type Me } from './api'
 import { readQuery, usePoll, writeQuery } from './hooks'
 import CatalogView from './components/CatalogView'
 import Login from './components/Login'
+import UserMenu from './components/UserMenu'
 import NewRequestView, { type Draft } from './components/NewRequestView'
 import ReportsView from './components/ReportsView'
 import RequestsView from './components/RequestsView'
@@ -93,7 +94,7 @@ function Console({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const kafka = s?.kafka
   return (
     <div className="shell">
-      <Sidebar view={view} onView={setView} pending={s?.pending ?? 0} me={me} onSignOut={onSignOut} />
+      <Sidebar view={view} onView={setView} pending={s?.pending ?? 0} me={me} />
       <main className="workspace">
         {/* As in PGaas: where you are and what this page is for, then the action. Kafka is in the status bar. */}
         <header className="topbar">
@@ -115,6 +116,7 @@ function Console({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
               + New request
             </button>
           )}
+          <UserMenu me={me} onAccount={() => setView('account')} onSignOut={onSignOut} />
         </header>
 
         {status.error && !s && <div className="banner bad">Cannot reach the ERS server: {status.error}</div>}
