@@ -10,6 +10,7 @@ All screenshots from the `screenshots/` folder, in file order.
 - [Login](#login)
 - [New request](#new-request)
 - [Preview](#preview)
+- [Profile menu](#profile-menu)
 - [Report](#report)
 - [Requests](#requests)
 
@@ -44,6 +45,10 @@ All screenshots from the `screenshots/` folder, in file order.
 ## Preview
 
 ![Preview](screenshots/preview.png)
+
+## Profile menu
+
+![Profile menu](screenshots/profile-menu.png)
 
 ## Report
 

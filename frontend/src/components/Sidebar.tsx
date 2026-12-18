@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import type { Me } from '../api'
-import { ThemeSwitch, ThemeToggle } from '../theme'
 
 export type View = 'requests' | 'new' | 'catalog' | 'reports' | 'users' | 'account'
 
@@ -72,7 +71,7 @@ function useCollapsed() {
 }
 
 /**
- * Left rail, as in PGaas: brand with «, the views, and the signed-in session pinned to the bottom. Kafka and the
+ * Left rail, as in PGaas: brand with « and the views (the signed-in user, theme and sign-out are in the profile menu at the top right). Kafka and the
  * connection are in the status bar, said once. Collapses to a narrow rail of icons (names in tooltips).
  */
 export default function Sidebar({
@@ -80,13 +79,11 @@ export default function Sidebar({
   onView,
   pending,
   me,
-  onSignOut,
 }: {
   view: View
   onView: (v: View) => void
   pending: number
   me: Me
-  onSignOut: () => void
 }) {
   const admin = me.role === 'admin'
   const [collapsed, toggle] = useCollapsed()
@@ -120,20 +117,6 @@ export default function Sidebar({
               ))}
             </nav>
           ))}
-        </div>
-        <div className="sb-session">
-          <button
-            className={`avatar avatar-btn${view === 'account' ? ' active' : ''}`}
-            onClick={() => onView('account')}
-            title={`${me.username} (${me.role}): change password`}
-            aria-label="Change password"
-          >
-            {me.username.slice(0, 1).toUpperCase()}
-          </button>
-          <ThemeToggle />
-          <button className="icon-btn sb-signout" onClick={onSignOut} title="Sign out" aria-label="Sign out">
-            ⏻
-          </button>
         </div>
       </aside>
     )
@@ -181,27 +164,6 @@ export default function Sidebar({
         ))}
       </div>
 
-      <div className="sb-session">
-        <div className="sb-user">
-          <span className="avatar">{me.username.slice(0, 1).toUpperCase()}</span>
-          <div className="sb-user-main">
-            <div className="sb-user-name">
-              {me.username}
-              <span className={`tag role ${admin ? 'accent' : ''}`}>{me.role}</span>
-            </div>
-            <div className="sb-user-cap">{admin ? 'Approves requests & catalogue' : 'Raises own requests'}</div>
-          </div>
-        </div>
-        <ThemeSwitch />
-        <div className="sb-actions">
-          <button className={view === 'account' ? 'active' : ''} onClick={() => onView('account')}>
-            Change password
-          </button>
-          <button className="sb-signout" onClick={onSignOut}>
-            Sign out
-          </button>
-        </div>
-      </div>
     </aside>
   )
 }
